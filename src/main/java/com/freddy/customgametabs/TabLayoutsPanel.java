@@ -136,6 +136,7 @@ final class TabLayoutsPanel extends PluginPanel
             add(undo);
         }
 
+        status.setFont(FontManager.getRunescapeSmallFont());
         status.setForeground(MUTED_TEXT);
         status.setHorizontalAlignment(SwingConstants.LEFT);
         status.setAlignmentX(LEFT_ALIGNMENT);
@@ -174,7 +175,7 @@ final class TabLayoutsPanel extends PluginPanel
         selector.setSelectedIndex(selectedPreset - 1);
         selector.setToolTipText((String) selector.getSelectedItem());
         selector.setAlignmentX(LEFT_ALIGNMENT);
-        selector.setMaximumSize(new Dimension(Integer.MAX_VALUE, selector.getPreferredSize().height));
+        selector.setMaximumSize(new Dimension(Integer.MAX_VALUE, 24));
         identify(selector, "preset-select", "Select saved layout slot");
         styleControl(selector);
         add(selector);
@@ -304,6 +305,7 @@ final class TabLayoutsPanel extends PluginPanel
     private static javax.swing.JTextArea transferArea(String value)
     {
         javax.swing.JTextArea area = new javax.swing.JTextArea(value, 8, 35);
+        area.setFont(FontManager.getRunescapeSmallFont());
         area.setLineWrap(true);
         area.setWrapStyleWord(false);
         return area;
@@ -311,37 +313,21 @@ final class TabLayoutsPanel extends PluginPanel
 
     private void addQuickAppearance()
     {
-        add(quickSlider("Button size", "%", plugin.getButtonScale(), 25, 200, 5, plugin::setButtonScale));
-        add(quickSlider("Spacing", " px", plugin.getButtonSpacing(), 0, 20, 1, plugin::setButtonSpacing));
+        add(quickSlider("Button size", "%", plugin.getButtonScale(), 25, 200, 100, plugin::setButtonScale));
+        add(quickSlider("Spacing", " px", plugin.getButtonSpacing(), 0, 20, 2, plugin::setButtonSpacing));
     }
 
-    private JPanel quickSlider(String title, String unit, int current, int min, int max, int step, java.util.function.IntConsumer update)
+    private JPanel quickSlider(String title, String unit, int current, int min, int max, int defaultValue, java.util.function.IntConsumer update)
     {
-        final javax.swing.JSlider slider = new javax.swing.JSlider(min, max, Math.max(min, Math.min(max, current)));
-        slider.setOpaque(false);
-        slider.setForeground(SidebarDesign.GOLD);
-        slider.setMinorTickSpacing(step);
-        slider.setSnapToTicks(false);
-        slider.setPreferredSize(new Dimension(78, 20));
-        identify(slider, "control-" + title, title);
-        final JLabel value = SidebarDesign.label(slider.getValue() + unit, false);
-        value.setForeground(SidebarDesign.GOLD);
-        value.setHorizontalAlignment(SwingConstants.RIGHT);
-        value.setPreferredSize(new Dimension(39, 20));
-        final JPanel controls = new JPanel(new BorderLayout(2, 0));
-        controls.setOpaque(false);
-        controls.add(slider, BorderLayout.CENTER);
-        controls.add(value, BorderLayout.EAST);
         final JPanel row = rowPanel();
+        final PrecisionSlider controls = new PrecisionSlider(title, unit, current, min, max, defaultValue,
+            value -> { if (!refreshing && SwingUtilities.isDescendingFrom(row, this)) update.accept(value); });
         final JLabel label = SidebarDesign.label(title, false);
         label.setForeground(SidebarDesign.TEXT);
-        label.setLabelFor(slider);
+        label.setLabelFor(controls.slider());
         row.add(label, BorderLayout.WEST);
-        row.add(controls, BorderLayout.EAST);
-        slider.addChangeListener(e -> {
-            value.setText(slider.getValue() + unit);
-            if (!refreshing && !slider.getValueIsAdjusting()) update.accept(slider.getValue());
-        });
+        row.add(controls, BorderLayout.CENTER);
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 25));
         return row;
     }
 
@@ -401,7 +387,7 @@ final class TabLayoutsPanel extends PluginPanel
         {
             final int tab = order.get(position);
             final JPanel row = rowPanel();
-            final JLabel label = new JLabel(LayoutSpec.TABS[tab].getName());
+            final JLabel label = SidebarDesign.label(LayoutSpec.TABS[tab].getName(), false);
             label.setForeground(SidebarDesign.TEXT);
             label.setToolTipText(LayoutSpec.TABS[tab].getName());
             label.setMinimumSize(new Dimension(0, 26));
@@ -412,6 +398,7 @@ final class TabLayoutsPanel extends PluginPanel
             {
                 javax.swing.JPopupMenu menu = new javax.swing.JPopupMenu();
                 javax.swing.JMenuItem reset = new javax.swing.JMenuItem("Reset position to grid");
+                reset.setFont(FontManager.getRunescapeSmallFont());
                 reset.setEnabled(!plugin.isLayoutLocked());
                 reset.addActionListener(e -> plugin.resetTabPosition(tab));
                 menu.add(reset);
@@ -613,7 +600,7 @@ final class TabLayoutsPanel extends PluginPanel
 
     private void addHelp(String text)
     {
-        final JLabel help = new JLabel("<html><body style='width:145px'>" + text + "</body></html>");
+        final JLabel help = new JLabel("<html><body style='width:190px'>" + text + "</body></html>");
         help.setForeground(MUTED_TEXT);
         help.setAlignmentX(LEFT_ALIGNMENT);
         help.setFont(FontManager.getRunescapeSmallFont());
@@ -745,16 +732,42 @@ final class TabLayoutsPanel extends PluginPanel
         row.add(label, BorderLayout.WEST);
         styleControl(control);
         row.add(control, BorderLayout.EAST);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 25));
         row.setBorder(new EmptyBorder(0, 0, 1, 0));
         return row;
     }
 
     private static void styleControl(Component control)
     {
+        control.setFont(FontManager.getRunescapeSmallFont());
         control.setForeground(SidebarDesign.TEXT);
         control.setBackground(SidebarDesign.CONTROL);
         if (control instanceof JCheckBox) ((JCheckBox) control).setOpaque(false);
+        if (control instanceof JComboBox)
+        {
+            JComboBox<?> combo = (JComboBox<?>) control;
+            combo.setRenderer(new javax.swing.DefaultListCellRenderer()
+            {
+                @Override public Component getListCellRendererComponent(javax.swing.JList<?> list, Object value,
+                    int index, boolean selected, boolean focus)
+                {
+                    super.getListCellRendererComponent(list, value, index, selected, focus);
+                    setFont(FontManager.getRunescapeSmallFont());
+                    return this;
+                }
+            });
+        }
+        if (control instanceof JSpinner)
+        {
+            JSpinner spinner = (JSpinner) control;
+            if (spinner.getEditor() instanceof JSpinner.DefaultEditor)
+            {
+                javax.swing.JFormattedTextField input = ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+                input.setFont(FontManager.getRunescapeSmallFont());
+                input.setForeground(SidebarDesign.TEXT);
+                input.setBackground(SidebarDesign.CONTROL);
+            }
+        }
     }
 
     private static JButton wideButton(String text)

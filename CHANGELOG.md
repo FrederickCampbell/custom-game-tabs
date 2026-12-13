@@ -1,3 +1,11 @@
+## 2.4.0-rc11 — Precision sidebar controls
+
+- Match Character Export RC14's small control fonts consistently, including combo renderers, spinner editors and tab labels.
+- Replace the size/spacing value labels with editable exact inputs; support arrow-key nudging, Ctrl-wheel, Shift-modified steps, and middle/Shift-drag.
+- Commit drag changes on release; ordinary wheel scrolling remains intact. Enter applies typed input; Escape or loss of focus discards unconfirmed text. Right-click resets the individual value.
+- No changes to gameplay, sticky groups, snapping, layout serialization, or drawer geometry.
+- Java 11 Swing fixture and precision regression methods passed; full Gradle/live-client verification remains necessary.
+
 ## 2.4.0-rc10 — Classic sidebar polish
 
 - Match Character Export’s compact typography and disclosure styling with right/down chevrons.

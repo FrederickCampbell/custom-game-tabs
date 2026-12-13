@@ -80,6 +80,8 @@ public class TabLayoutsPanelTest
             javax.swing.JButton disclosure = (javax.swing.JButton) find(panel, "show-manage");
             assertEquals("Manage layouts", disclosure.getText());
             assertNotNull(disclosure.getIcon());
+            assertEquals(net.runelite.client.ui.FontManager.getRunescapeSmallFont(), find(panel, "preset-select").getFont());
+            assertEquals(net.runelite.client.ui.FontManager.getRunescapeSmallFont(), find(panel, "value-Button size").getFont());
             ((javax.swing.JSlider) find(panel, "control-Button size")).setValue(125);
             ((javax.swing.JSlider) find(panel, "control-Spacing")).setValue(5);
             ((javax.swing.JCheckBox) find(panel, "control-Snap buttons")).doClick(0);
