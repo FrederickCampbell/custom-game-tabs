@@ -40,7 +40,6 @@ final class TabLayoutsPanel extends PluginPanel
     private int selectedPreset = 1;
     private boolean showTabs;
     private boolean showDrawer;
-    private boolean showRecovery;
     private boolean showManage;
     private boolean refreshQueued;
     private boolean dirty;
@@ -104,7 +103,7 @@ final class TabLayoutsPanel extends PluginPanel
 
         addTitle("Custom Game Tabs", SidebarDesign.GOLD);
         addHelp(plugin.isLayoutAvailable()
-            ? "Alt-drag to move tabs. Stick Together moves connected groups."
+            ? "Alt-drag to arrange tabs."
             : "Tabs appear when logged in using Resizable Modern mode.");
         addPresets();
         addSpacerSeparator();
@@ -124,16 +123,15 @@ final class TabLayoutsPanel extends PluginPanel
             else if (state == TabState.HIDDEN) hidden++;
             else main++;
         }
-        addDisclosure("Tabs · " + main + " / " + drawer + " / " + hidden, "show-tabs", showTabs, () -> showTabs = !showTabs);
-        if (!showTabs) addHelp("Main / Drawer / Hidden");
+        addDisclosure("Tabs", "show-tabs", showTabs, () -> showTabs = !showTabs);
+        addHelp(main + " main · " + drawer + " drawer · " + hidden + " hidden");
         if (showTabs) addTabControls();
         addDisclosure("Drawer", "show-drawer", showDrawer, () -> showDrawer = !showDrawer);
         if (showDrawer) addDrawerControls();
-        addDisclosure("Recovery", "show-recovery", showRecovery, () -> showRecovery = !showRecovery);
-        if (showRecovery) addFreeformControls();
-        if (!showRecovery && plugin.hasPreviousLayout())
+        if (plugin.hasPreviousLayout())
         {
-            JButton undo = wideButton("Restore previous layout");
+            JButton undo = wideButton("Undo last layout change");
+            undo.setToolTipText("Restore the layout from before the last move, reset or preset load");
             undo.addActionListener(e -> plugin.restorePreviousLayout());
             add(undo);
         }
@@ -188,7 +186,7 @@ final class TabLayoutsPanel extends PluginPanel
         actions.setMaximumSize(new Dimension(Integer.MAX_VALUE, 28));
         final JButton load = SidebarDesign.button("Load", true);
         final JButton save = SidebarDesign.button("Save", false);
-        final JButton rename = SidebarDesign.button("Name", false);
+        final JButton rename = SidebarDesign.button("Rename", false);
         identify(load, "preset-load", "Load selected layout");
         identify(save, "preset-save", "Save selected layout");
         identify(rename, "preset-name", "Rename selected layout");
@@ -225,8 +223,13 @@ final class TabLayoutsPanel extends PluginPanel
         actions.add(rename);
         add(actions);
         SidebarDesign.gap(this, 4);
-        addDisclosure("Share & manage", "show-manage", showManage, () -> showManage = !showManage);
-        if (showManage) addTransferControls();
+        addDisclosure("Manage layouts", "show-manage", showManage, () -> showManage = !showManage);
+        if (showManage)
+        {
+            addTransferControls();
+            SidebarDesign.gap(this, 6);
+            addFreeformControls();
+        }
     }
 
     private boolean confirmOverwrite(int slot)
@@ -308,15 +311,38 @@ final class TabLayoutsPanel extends PluginPanel
 
     private void addQuickAppearance()
     {
-        add(labeledControl("Size (%)", quickNumber(plugin.getButtonScale(), 25, 200, 5, plugin::setButtonScale)));
-        add(labeledControl("Spacing", quickNumber(plugin.getButtonSpacing(), 0, 20, 1, plugin::setButtonSpacing)));
+        add(quickSlider("Button size", "%", plugin.getButtonScale(), 25, 200, 5, plugin::setButtonScale));
+        add(quickSlider("Spacing", " px", plugin.getButtonSpacing(), 0, 20, 1, plugin::setButtonSpacing));
     }
 
-    private JSpinner quickNumber(int current, int min, int max, int step, java.util.function.IntConsumer update)
+    private JPanel quickSlider(String title, String unit, int current, int min, int max, int step, java.util.function.IntConsumer update)
     {
-        JSpinner control = new JSpinner(new SpinnerNumberModel(Math.max(min, Math.min(max, current)), min, max, step));
-        control.addChangeListener(e -> { if (!refreshing) update.accept((Integer) control.getValue()); });
-        return control;
+        final javax.swing.JSlider slider = new javax.swing.JSlider(min, max, Math.max(min, Math.min(max, current)));
+        slider.setOpaque(false);
+        slider.setForeground(SidebarDesign.GOLD);
+        slider.setMinorTickSpacing(step);
+        slider.setSnapToTicks(false);
+        slider.setPreferredSize(new Dimension(78, 20));
+        identify(slider, "control-" + title, title);
+        final JLabel value = SidebarDesign.label(slider.getValue() + unit, false);
+        value.setForeground(SidebarDesign.GOLD);
+        value.setHorizontalAlignment(SwingConstants.RIGHT);
+        value.setPreferredSize(new Dimension(39, 20));
+        final JPanel controls = new JPanel(new BorderLayout(2, 0));
+        controls.setOpaque(false);
+        controls.add(slider, BorderLayout.CENTER);
+        controls.add(value, BorderLayout.EAST);
+        final JPanel row = rowPanel();
+        final JLabel label = SidebarDesign.label(title, false);
+        label.setForeground(SidebarDesign.TEXT);
+        label.setLabelFor(slider);
+        row.add(label, BorderLayout.WEST);
+        row.add(controls, BorderLayout.EAST);
+        slider.addChangeListener(e -> {
+            value.setText(slider.getValue() + unit);
+            if (!refreshing && !slider.getValueIsAdjusting()) update.accept(slider.getValue());
+        });
+        return row;
     }
 
     private void addLayoutControls()
@@ -347,7 +373,7 @@ final class TabLayoutsPanel extends PluginPanel
                 plugin.setButtonsPerRow((Integer) rows.getValue());
             }
         });
-        if (plugin.getLayoutMode() == TabLayoutMode.DOCKED || showRecovery) add(labeledControl("Buttons per row", rows));
+        if (plugin.getLayoutMode() == TabLayoutMode.DOCKED) add(labeledControl("Buttons per row", rows));
 
         final JComboBox<DockGrowth> growth = new JComboBox<>(DockGrowth.values());
         final DockGrowth current = plugin.getDockGrowth();
@@ -513,18 +539,6 @@ final class TabLayoutsPanel extends PluginPanel
         });
         add(labeledControl("Direction", direction));
 
-        final JCheckBox open = new JCheckBox();
-        open.setSelected(plugin.isDrawerExpanded());
-        open.setEnabled(plugin.isDrawerEnabled());
-        open.addActionListener(e ->
-        {
-            if (!refreshing)
-            {
-                plugin.setDrawerOpen(open.isSelected());
-            }
-        });
-        add(labeledControl("Open now", open));
-
         final JCheckBox closeAfter = new JCheckBox();
         closeAfter.setSelected(plugin.isDrawerCloseAfterSelection());
         closeAfter.setEnabled(plugin.isDrawerEnabled());
@@ -563,18 +577,21 @@ final class TabLayoutsPanel extends PluginPanel
     private void addFreeformControls()
     {
         final boolean freeform = plugin.getLayoutMode() == TabLayoutMode.FREEFORM;
-        final JButton reset = wideButton("Reset Working Layout");
-        reset.setEnabled(freeform);
-        reset.setToolTipText("Reassemble main tabs using Buttons per row. Saved presets are not changed.");
-        reset.addActionListener(e -> plugin.resetWorkingLayout());
-        add(reset);
-        add(Box.createRigidArea(new Dimension(0, 4)));
-
-        final JButton restore = wideButton("Restore Previous Layout");
-        restore.setEnabled(plugin.hasPreviousLayout());
-        restore.setToolTipText("Restore the complete layout from immediately before the last move, reset or preset load.");
-        restore.addActionListener(e -> plugin.restorePreviousLayout());
-        add(restore);
+        if (freeform)
+        {
+            final JSpinner rows = new JSpinner(new SpinnerNumberModel(Math.max(1, Math.min(LayoutSpec.TABS.length,
+                plugin.getButtonsPerRow())), 1, LayoutSpec.TABS.length, 1));
+            rows.addChangeListener(e -> { if (!refreshing) plugin.setButtonsPerRow((Integer) rows.getValue()); });
+            add(labeledControl("Reset grid columns", rows));
+            final JButton reset = wideButton("Reset layout");
+            reset.setEnabled(plugin.isLayoutAvailable() && !plugin.isLayoutLocked());
+            reset.setToolTipText("Reassemble main tabs using the reset grid columns. Saved presets are not changed.");
+            reset.addActionListener(e -> {
+                if (JOptionPane.showConfirmDialog(this, "Reset the current arrangement? Saved presets are unchanged.",
+                    "Reset layout", JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) plugin.resetWorkingLayout();
+            });
+            add(reset);
+        }
 
         if (plugin.hasUpgradeBackup())
         {
@@ -599,7 +616,8 @@ final class TabLayoutsPanel extends PluginPanel
         final JLabel help = new JLabel("<html><body style='width:145px'>" + text + "</body></html>");
         help.setForeground(MUTED_TEXT);
         help.setAlignmentX(LEFT_ALIGNMENT);
-        help.setBorder(new EmptyBorder(4, 0, 6, 0));
+        help.setFont(FontManager.getRunescapeSmallFont());
+        help.setBorder(new EmptyBorder(2, 0, 4, 0));
         add(help);
     }
 
@@ -689,13 +707,15 @@ final class TabLayoutsPanel extends PluginPanel
 
     private void addSectionTitle(String text)
     {
-        addTitle(text, SidebarDesign.GOLD);
-        add(Box.createRigidArea(new Dimension(0, 4)));
+        JLabel label = SidebarDesign.label(text.toUpperCase(java.util.Locale.ROOT), false);
+        label.setAlignmentX(LEFT_ALIGNMENT);
+        add(label);
+        SidebarDesign.gap(this, 3);
     }
 
     private void addSpacerSeparator()
     {
-        add(Box.createRigidArea(new Dimension(0, 7)));
+        add(Box.createRigidArea(new Dimension(0, 5)));
         final JSeparator separator = new JSeparator();
         separator.setForeground(SidebarDesign.LINE);
         separator.setBackground(SidebarDesign.LINE);
@@ -703,7 +723,7 @@ final class TabLayoutsPanel extends PluginPanel
         separator.setMaximumSize(new Dimension(Integer.MAX_VALUE, 1));
         separator.setBorder(BorderFactory.createEmptyBorder());
         add(separator);
-        add(Box.createRigidArea(new Dimension(0, 7)));
+        add(Box.createRigidArea(new Dimension(0, 5)));
     }
 
     private JPanel rowPanel()
@@ -718,15 +738,15 @@ final class TabLayoutsPanel extends PluginPanel
     private JPanel labeledControl(String labelText, java.awt.Component control)
     {
         final JPanel row = rowPanel();
-        final JLabel label = new JLabel(labelText);
+        final JLabel label = SidebarDesign.label(labelText, false);
         label.setForeground(SidebarDesign.TEXT);
         label.setLabelFor(control);
         identify(control, "control-" + labelText, labelText);
         row.add(label, BorderLayout.WEST);
         styleControl(control);
         row.add(control, BorderLayout.EAST);
-        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 30));
-        row.setBorder(new EmptyBorder(0, 0, 3, 0));
+        row.setMaximumSize(new Dimension(Integer.MAX_VALUE, 26));
+        row.setBorder(new EmptyBorder(0, 0, 1, 0));
         return row;
     }
 

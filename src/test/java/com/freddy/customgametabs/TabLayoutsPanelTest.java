@@ -74,13 +74,24 @@ public class TabLayoutsPanelTest
         SwingUtilities.invokeAndWait(() -> {
             TabLayoutsPanel panel = new TabLayoutsPanel(plugin);
             assertNull(find(panel, "Export all presets"));
-            ((javax.swing.JSpinner) find(panel, "control-Size (%)")).setValue(125);
-            ((javax.swing.JSpinner) find(panel, "control-Spacing")).setValue(5);
+            assertNull(find(panel, "show-recovery"));
+            assertNull(find(panel, "control-Buttons per row"));
+            assertNull(find(panel, "Reset layout"));
+            javax.swing.JButton disclosure = (javax.swing.JButton) find(panel, "show-manage");
+            assertEquals("Manage layouts", disclosure.getText());
+            assertNotNull(disclosure.getIcon());
+            ((javax.swing.JSlider) find(panel, "control-Button size")).setValue(125);
+            ((javax.swing.JSlider) find(panel, "control-Spacing")).setValue(5);
             ((javax.swing.JCheckBox) find(panel, "control-Snap buttons")).doClick(0);
             ((javax.swing.JCheckBox) find(panel, "control-Lock layout")).doClick(0);
             ((javax.swing.JButton) find(panel, "show-manage")).doClick(0);
             assertNotNull(find(panel, "Export all presets"));
             assertNotNull(find(panel, "Import layout(s)"));
+            assertNotNull(find(panel, "control-Reset grid columns"));
+            assertNotNull(find(panel, "Reset layout"));
+            ((javax.swing.JButton) find(panel, "show-drawer")).doClick(0);
+            assertNotNull(find(panel, "control-Direction"));
+            assertNull(find(panel, "control-Open now"));
             assertNull(find(panel, "control-Dock growth"));
         });
         verify(plugin).setButtonScale(125);

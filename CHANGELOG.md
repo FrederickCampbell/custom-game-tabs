@@ -1,3 +1,11 @@
+## 2.4.0-rc10 — Classic sidebar polish
+
+- Match Character Export’s compact typography and disclosure styling with right/down chevrons.
+- Move reset and upgrade recovery into Manage layouts; show undo only when available.
+- Use compact size and spacing sliders; keep reset grid columns in layout management for Freeform.
+- Remove redundant drawer open control; retain native handle behavior. No movement, snapping, or saved-layout format changes.
+- Java 11 sidebar fixture checked; full Gradle and live client verification remain required.
+
 ## 2.4.0-rc9 — Classic drawer direction hotfix
 
 - Restore the historical Auto preference for the roomiest fitting direction, including perpendicular expansion for docks.

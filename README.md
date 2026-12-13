@@ -21,7 +21,7 @@ Customize your RuneLite game tabs with freely movable buttons, sticky groups, an
 4. Hold **Alt** and drag to arrange your buttons in Freeform mode.
 5. Enable **Snap Buttons** and **Stick Together** for grouped movement.
 
-![Layout settings](docs/previews/rc7-sidebar.png)
+![Layout settings](docs/previews/rc10-sidebar.png)
 
 ## Drawers
 
@@ -31,9 +31,7 @@ Customize its expansion direction and whether it automatically closes after sele
 
 ## Sharing Layouts
 
-Use **Share & Manage** to import, export, duplicate, or back up your saved layouts.
-
-![Layout sharing](docs/previews/rc7-sharing.png)
+Use **Manage layouts** to import, export, duplicate, or back up your saved layouts.
 
 ## Support
 

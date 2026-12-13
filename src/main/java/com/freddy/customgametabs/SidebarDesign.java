@@ -84,7 +84,25 @@ final class SidebarDesign
 
     static JButton section(String title, boolean expanded)
     {
-        JButton header = button((expanded ? "-  " : "+  ") + title, false);
+        JButton header = button(title, false);
+        header.setIcon(new Icon()
+        {
+            public int getIconWidth() { return 10; }
+            public int getIconHeight() { return 10; }
+            public void paintIcon(Component c, java.awt.Graphics g, int x, int y)
+            {
+                java.awt.Graphics2D graphics = (java.awt.Graphics2D) g.create();
+                try
+                {
+                    graphics.setColor(c.getForeground());
+                    graphics.setStroke(new java.awt.BasicStroke(1.5f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND));
+                    if (expanded) graphics.drawPolyline(new int[]{x+2,x+5,x+8}, new int[]{y+3,y+6,y+3}, 3);
+                    else graphics.drawPolyline(new int[]{x+3,x+6,x+3}, new int[]{y+2,y+5,y+8}, 3);
+                }
+                finally { graphics.dispose(); }
+            }
+        });
+        header.setIconTextGap(7);
         header.setHorizontalAlignment(SwingConstants.LEFT);
         header.setForeground(expanded ? GOLD : TEXT);
         header.setAlignmentX(Component.LEFT_ALIGNMENT);
