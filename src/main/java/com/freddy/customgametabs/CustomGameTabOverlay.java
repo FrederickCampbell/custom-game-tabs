@@ -25,6 +25,9 @@ final class CustomGameTabOverlay extends Overlay
     private final int tabIndex;
 
     private volatile boolean hovered;
+    private boolean editingHighlight;
+    private static final Color EDIT_OUTLINE = new Color(80, 220, 110, 220);
+    private static final BasicStroke EDIT_STROKE = new BasicStroke(1.5f);
     private volatile TabHitRegions hitRegions = TabHitRegions.EMPTY;
     private boolean renderedThisFrame;
 
@@ -65,6 +68,13 @@ final class CustomGameTabOverlay extends Overlay
     }
 
     @Override
+    public Rectangle getParentBounds()
+    {
+        int cell = DockMetrics.buttonCellSize(config);
+        return ViewportPlacement.rigidParent(client.getRealDimensions(), getPreferredLocation(), cell, cell);
+    }
+
+    @Override
     public Dimension render(Graphics2D graphics)
     {
         final LayoutSpec layout = LayoutSpec.forRoot(
@@ -83,6 +93,8 @@ final class CustomGameTabOverlay extends Overlay
         }
 
         applyQualityHints(graphics);
+        final Dimension canvas = client.getRealDimensions();
+        if (canvas != null) graphics.clipRect(-getBounds().x, -getBounds().y, canvas.width, canvas.height);
 
         final double size =
             DockMetrics.buttonSizeExact(config);
@@ -141,9 +153,15 @@ final class CustomGameTabOverlay extends Overlay
         );
 
 
+        if (editingHighlight)
+        {
+            graphics.setColor(EDIT_OUTLINE);
+            graphics.setStroke(EDIT_STROKE);
+            graphics.draw(shape);
+        }
         renderedThisFrame = true;
         hitRegions = new TabHitRegions(null, null, Collections.singletonMap(
-            tabIndex, new Rectangle(getBounds().x, getBounds().y, cellSize, cellSize)));
+            tabIndex, new Rectangle(getBounds().x, getBounds().y, cellSize, cellSize)), canvas);
         return new Dimension(cellSize, cellSize);
     }
 
@@ -187,6 +205,8 @@ final class CustomGameTabOverlay extends Overlay
         hitRegions = TabHitRegions.EMPTY;
         hovered = false;
     }
+
+    void setEditingHighlight(boolean value) { editingHighlight = value; }
 
     void setHovered(boolean hovered)
     {

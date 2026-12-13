@@ -32,6 +32,7 @@ final class CustomGameTabsOverlay extends Overlay
     private final NativeTabController nativeTabController;
     private volatile TabHitRegions hitRegions = TabHitRegions.EMPTY;
     private boolean renderedThisFrame;
+    private DockGeometry cachedGeometry;
 
     private volatile int hoveredTab = -1;
 
@@ -53,6 +54,12 @@ final class CustomGameTabsOverlay extends Overlay
         drawAfterLayer(InterfaceID.ToplevelPreEoc.MAP_CONTAINER);
         setPriority(PRIORITY_HIGHEST);
         setMinimumSize(8);
+    }
+
+    /** Native movement belongs to the overlay; RuneLite's setter is protected. */
+    void setLayoutLocked(boolean locked)
+    {
+        setMovable(!locked);
     }
 
     @Override
@@ -90,27 +97,12 @@ final class CustomGameTabsOverlay extends Overlay
         final Map<Integer, Rectangle2D> buttonBounds = new LinkedHashMap<>();
         applyQualityHints(graphics);
 
-        final double buttonSize =
-            DockMetrics.buttonSizeExact(config);
-        final int gap = DockMetrics.gap(config);
-        final double padding =
-            DockMetrics.framePaddingExact(config);
-        final double radius =
-            DockMetrics.cornerRadiusExact(config);
+        final double radius = DockMetrics.cornerRadiusExact(config);
         final Dimension canvas = client.getRealDimensions();
-        final int columns = DockMetrics.columns(config, order.size(), canvas.width, canvas.height);
-        final int rows =
-            (order.size() + columns - 1) / columns;
-        final double railWidth =
-            columns * buttonSize
-                + Math.max(0, columns - 1) * gap;
-        final double railHeight =
-            rows * buttonSize
-                + Math.max(0, rows - 1) * gap;
-        final double totalWidth =
-            railWidth + padding * 2.0;
-        final double totalHeight =
-            railHeight + padding * 2.0;
+        graphics.clipRect(-getBounds().x, -getBounds().y, canvas.width, canvas.height);
+        final DockGeometry geometry = geometry(order.size(), canvas);
+        final double totalWidth = geometry.width;
+        final double totalHeight = geometry.height;
 
         drawFrame(
             graphics,
@@ -122,25 +114,12 @@ final class CustomGameTabsOverlay extends Overlay
         for (int position = 0; position < order.size(); position++)
         {
             final int tabIndex = order.get(position);
-            final int row = position / columns;
-            final int column = position % columns;
-            final double x =
-                padding + column * (buttonSize + gap);
-            final double y =
-                padding + row * (buttonSize + gap);
-            final Rectangle2D.Double localBounds =
-                new Rectangle2D.Double(
-                    x,
-                    y,
-                    buttonSize,
-                    buttonSize
-                );
-
+            final Rectangle2D.Double localBounds = geometry.cell(position);
             buttonBounds.put(tabIndex, new Rectangle2D.Double(
-                getBounds().x + x,
-                getBounds().y + y,
-                buttonSize,
-                buttonSize
+                getBounds().x + localBounds.x,
+                getBounds().y + localBounds.y,
+                localBounds.width,
+                localBounds.height
             ));
 
             final boolean selected =
@@ -169,11 +148,8 @@ final class CustomGameTabsOverlay extends Overlay
         hitRegions = new TabHitRegions(
             config.frameOpacity() > 0 ? new Rectangle2D.Double(
                 getBounds().x, getBounds().y, totalWidth, totalHeight) : null,
-            null, buttonBounds);
-        return new Dimension(
-            Math.max(1, (int) Math.ceil(totalWidth)),
-            Math.max(1, (int) Math.ceil(totalHeight))
-        );
+            null, buttonBounds, canvas);
+        return geometry.size();
     }
 
     void onMouseMoved(int x, int y)
@@ -210,19 +186,9 @@ final class CustomGameTabsOverlay extends Overlay
             return result;
         }
 
-        final double buttonSize = DockMetrics.buttonSizeExact(config);
-        final int gap = DockMetrics.gap(config);
-        final double padding = DockMetrics.framePaddingExact(config);
         final Dimension canvas = client.getRealDimensions();
-        final int columns = DockMetrics.columns(config, order.size(), canvas.width, canvas.height);
-        final int projectedWidth = Math.max(
-            1,
-            (int) Math.ceil(
-                columns * buttonSize
-                    + Math.max(0, columns - 1) * gap
-                    + padding * 2.0
-            )
-        );
+        final DockGeometry geometry = geometry(order.size(), canvas);
+        final int projectedWidth = geometry.size().width;
 
         final java.awt.Rectangle bounds = getBounds();
         final Point preferred = getPreferredLocation();
@@ -251,27 +217,37 @@ final class CustomGameTabsOverlay extends Overlay
         for (int position = 0; position < order.size(); position++)
         {
             final int tabIndex = order.get(position);
-            final int row = position / columns;
-            final int column = position % columns;
-            result.put(
-                tabIndex,
-                new Point(
-                    (int) Math.round(
-                        originX + padding + column * (buttonSize + gap)
-                    ),
-                    (int) Math.round(
-                        originY + padding + row * (buttonSize + gap)
-                    )
-                )
-            );
+            final Rectangle2D.Double cell = geometry.cell(position);
+            result.put(tabIndex, new Point((int) Math.round(originX + cell.x),
+                (int) Math.round(originY + cell.y)));
         }
 
         return result;
     }
 
+    private DockGeometry geometry(int count, Dimension canvas)
+    {
+        final double size = DockMetrics.buttonSizeExact(config);
+        final int gap = DockMetrics.gap(config);
+        final double padding = DockMetrics.framePaddingExact(config);
+        final int columns = DockMetrics.columns(config, count, canvas.width, canvas.height);
+        final DockGrowth growth = config.dockGrowth();
+        if (cachedGeometry == null || !cachedGeometry.matches(count, columns, size, gap, padding, growth))
+        {
+            cachedGeometry = new DockGeometry(count, columns, size, gap, padding, growth);
+        }
+        return cachedGeometry;
+    }
+
     void configurationChanged()
     {
         hoveredTab = -1;
+        final Dimension canvas = client.getRealDimensions();
+        if (canvas != null && canvas.width > 0 && canvas.height > 0)
+        {
+            int count = TabLayout.mainOrder(config).size();
+            getBounds().setSize(count == 0 ? new Dimension() : geometry(count, canvas).size());
+        }
         revalidate();
     }
 

@@ -1,3 +1,42 @@
+## 2.4.0-rc9 — Classic drawer direction hotfix
+
+- Restore the historical Auto preference for the roomiest fitting direction, including perpendicular expansion for docks.
+- Preserve actual wrapped geometry and least-displacement fallback when no direction fits, as well as explicit direction behavior and fixed handle anchoring.
+- No changes to saved layouts, input, movement, sticky groups, or sidebar. Full Gradle validation remains required.
+
+## 2.4.0-rc8 — Classic QoL compilation hotfix
+
+- Route dock layout locking through a method on the overlay subclass, where RuneLite’s protected setMovable method is accessible.
+- Add a regression test for native dock movement lock/unlock. No geometry, snapping, sticky-group, or layout-format changes.
+- Full Gradle validation remains required before installation.
+
+## 2.4.0-rc7 — Classic QoL (validation candidate)
+
+- Add versioned text sharing for current/saved layouts and all eight preset slots. Validate imported payloads before writing; preserve original snapshot bytes, including placement-only v1 presets. Merge occupied slots only and confirm replacements. Duplicate a saved preset without loading it.
+- Show saved/empty/unreadable slot state, quick size/spacing, Snap Buttons and Stick Together together, and layout lock. Hide dock-only controls in Freeform; grid column count remains available in Recovery.
+- Add tab counts, native sprite thumbnails when available, drag-reorder with arrow fallback, default order reset, and a guarded individual grid-position reset. Keep the existing single drawer and all Classic placement algorithms.
+- Add a green outline during freeform group drags and capture the previous layout once per committed move for recovery. Do not serialize on mouse motion. Defer rebuilding hidden sidebars, coalesce refreshes, and preserve focus/scroll position when possible.
+- Full Gradle build and live RuneLite acceptance remain release gates; see docs/RC7_QOL.md.
+
+## 2.4.0-rc6 — Classic rollback (validation candidate)
+
+- Restore the pre-rewrite 2.3.1-RC3 implementation and original magnetic/sticky-group workflow. Remove experimental modular bars, independent drawers, native bar overlay bridge, alternate gesture model, and experimental Studio/inspector code from production.
+- Keep RC3's Stretched Mode, input-lifecycle, menu, tooltip, clipping, and responsive-geometry corrections. No new movement or snapping algorithm.
+- Adapt Character Export RC14 sidebar styling to the original controls; collapse tab membership, drawer options, and recovery by default. Global appearance is back in RuneLite's standard plugin configuration.
+- Honor the saved drawer handle, even when it coincides with the old default. Provide explicit recovery of the legacy upgrade snapshot if present. Experimental configuration data remains untouched.
+- Retain every pre-rewrite test, adapt the sidebar test to open its collapsed section, and add EventBus registration, snap/cluster, and saved drawer placement checks.
+- Install using a manifest-verified staging rollback; known obsolete experimental source files are removed only in staging, with the live source archived after a successful build. Unknown/modified obsolete source files block promotion.
+
+## 2.3.1-rc3 — Fixed layout / responsive anchors (development candidate)
+
+- Preserve configured dock columns by default; retain previous adaptive behavior as opt-in.
+- Add explicit drawer line length and optional automatic drawer fitting; explicit expansion direction no longer flips unless opted in.
+- Share cached dock geometry between renderer and projected positions; keep RuneLite native dock placement.
+- Resolve freeform edge and center anchors in logical canvas coordinates; preserve rigid component spacing. Clip rendering and hit testing to the actual logical viewport, including oversized groups.
+- Stop writing native overlay preferences on the resize path; preserve canonical placement on passive saves with unchanged membership. Keep original placement when loading presets at a different size.
+- Avoid reprocessing internal snapshot configuration events as geometry edits.
+- Preserve existing native tab/menu behavior and v1–v4 snapshot formats. See RC3 documentation for caveats and test status.
+
 # Changelog
 
 ## 2.3.0 - 2026-11-14
@@ -79,3 +118,18 @@
 - Changed tab rendering to a manual hook after the Resizable Modern minimap layer so the real side panel renders above overlapping custom tabs.
 - Kept stateless one-shot snapping and RuneLite's own overlay persistence as the sole position state.
 - Preserved only the historical config-group string as an intentional compatibility identifier for existing RuneLite settings.
+
+## 2.3.1-rc1 — local correctness candidate (not published)
+
+- Retain RuneLite slot-one listener ordering and exactly one native coordinate transformation.
+- Cancel freeform Alt-drags when their display/logical viewport changes; restore pre-drag geometry rather than save a mixed-transform delta.
+- Clear stale left-click suppression before a new physical press.
+- Add viewport and input-pipeline regression cases; preserve all existing tests and configuration keys.
+- Historical audit and validation-first installer included. Full Gradle and live client acceptance pending.
+
+## 2.3.1-rc2 — customization candidate (not published)
+
+- Add four dock growth directions with identical render/projected placement mapping.
+- Expand saved layouts to eight nameable slots in one compact selector.
+- Version nondefault directional appearance snapshots as v4; retain v1–v3 parsing and v3 default encoding.
+- Add migration, geometry, hit-region and named-slot regressions. Requires RC1 live acceptance and complete candidate build before installation.

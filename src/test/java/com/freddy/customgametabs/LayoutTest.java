@@ -103,12 +103,15 @@ public class LayoutTest
     @Test
     public void dockWrapsToFitWithoutChangingTheConfiguredPreference()
     {
-        CustomGameTabsConfig config = new CustomGameTabsConfig() {};
+        CustomGameTabsConfig config = new CustomGameTabsConfig() {
+            @Override public boolean autoWrapDock() { return true; }
+        };
         assertEquals(1, DockMetrics.columns(config, 14, 1000, 800));
         assertEquals(2, DockMetrics.columns(config, 14, 765, 503));
         assertEquals(1, config.buttonsPerRow());
         CustomGameTabsConfig large = new CustomGameTabsConfig()
         {
+            @Override public boolean autoWrapDock() { return true; }
             @Override public int buttonScale() { return 200; }
             @Override public int gap() { return 20; }
         };

@@ -1,0 +1,7 @@
+# RC9 — drawer direction preference
+
+RC8 selected the first candidate with the least displacement, so Auto could prefer left even where right had substantially more room, or vice versa depending on the dock and available footprint. RC9 restores the original available-space preference between equally fitting candidates, including the historical perpendicular preference for docked layouts. The current full two-dimensional geometry remains authoritative for whether a candidate fits. If none fits, least displacement remains the primary criterion. Explicit direction remains fixed when Auto-fit is disabled; explicit Auto-fit fallback is unchanged.
+
+Only DrawerPlacement.java changes in production. No saved direction, snapshot, handle placement, movement, group, or sidebar code is modified. Existing Auto presets resolve with the corrected preference; explicit presets are not migrated.
+
+Validation: compiled the three drawer model classes and updated DrawerPlacementTest with Java 11 target; ran 58 standalone methods (26,092 assertions) against the existing limited test harness, including 28 new direction assertions, plus 10 snap/group smoke assertions. This does not replace Gradle/RuneLite compilation or live acceptance. The environment cannot download Gradle; use the validation-first installer. Manual checks: Auto with a handle on either side of the viewport; Auto on both dock orientations; explicit Left/Right/Up/Down with Auto-fit disabled; resize and reopen without changing the stored handle.

@@ -11,14 +11,15 @@ import net.runelite.client.config.ConfigManager;
 @Singleton
 final class ActivityLayoutStore
 {
-    static final int PRESET_COUNT = 3;
+    static final int PRESET_COUNT = 8;
+    private static final String NAME_PREFIX = "layoutName";
 
     private static final String PRESET_PREFIX = "freeformPreset";
     private static final String RECOVERY_KEY = "freeformRecovery";
     private static final String WORKING_KEY = "freeformWorking";
 
     private final ConfigManager configManager;
-    // At most five keys. Compare raw text so profile switches and external edits invalidate naturally.
+    // At most ten snapshot keys. Compare raw text so profile switches and external edits invalidate naturally.
     private final Map<String, String> encodedCache = new HashMap<>();
     private final Map<String, ActivityLayoutSnapshot> snapshotCache = new HashMap<>();
 
@@ -84,11 +85,102 @@ final class ActivityLayoutStore
         return loadWorking() != null;
     }
 
+    String presetName(int slot)
+    {
+        if (!validSlot(slot))
+        {
+            return "";
+        }
+        final String name = normalizeName(configManager.getConfiguration(CustomGameTabsConfig.GROUP, NAME_PREFIX + slot));
+        return name.isEmpty() ? "Layout " + slot : name;
+    }
+
+    void renamePreset(int slot, String value)
+    {
+        if (!validSlot(slot))
+        {
+            return;
+        }
+        final String name = normalizeName(value);
+        if (name.isEmpty())
+        {
+            configManager.unsetConfiguration(CustomGameTabsConfig.GROUP, NAME_PREFIX + slot);
+        }
+        else
+        {
+            configManager.setConfiguration(CustomGameTabsConfig.GROUP, NAME_PREFIX + slot, name);
+        }
+    }
+
+    boolean isPresetOccupied(int slot)
+    {
+        if (!validSlot(slot)) return false;
+        String raw = configManager.getConfiguration(CustomGameTabsConfig.GROUP, presetKey(slot));
+        return raw != null && !raw.isBlank();
+    }
+
+    LayoutTransfer.Entry exportEntry(int slot)
+    {
+        if (!validSlot(slot)) throw new IllegalArgumentException("Invalid slot");
+        String name = normalizeName(configManager.getConfiguration(CustomGameTabsConfig.GROUP, NAME_PREFIX + slot));
+        String raw = configManager.getConfiguration(CustomGameTabsConfig.GROUP, presetKey(slot));
+        return new LayoutTransfer.Entry(slot, name, raw == null || raw.isBlank() ? null : raw);
+    }
+
+    LayoutTransfer exportAll()
+    {
+        java.util.List<LayoutTransfer.Entry> entries = new java.util.ArrayList<>();
+        for (int slot = 1; slot <= PRESET_COUNT; slot++) entries.add(exportEntry(slot));
+        return new LayoutTransfer(true, entries);
+    }
+
+    void importEntry(int slot, LayoutTransfer.Entry entry)
+    {
+        if (!validSlot(slot) || entry.snapshot == null) throw new IllegalArgumentException("Invalid layout");
+        // Preserve v1 placement-only semantics and the existing config keys.
+        configManager.setConfiguration(CustomGameTabsConfig.GROUP, presetKey(slot), entry.snapshot);
+        renamePreset(slot, entry.name);
+    }
+
+    void importTransfer(LayoutTransfer transfer, int destination)
+    {
+        if (transfer.all)
+        {
+            // Merge occupied slots only. An empty slot in a shared backup never deletes local data.
+            for (LayoutTransfer.Entry entry : transfer.entries)
+                if (entry.snapshot != null) importEntry(entry.slot, entry);
+        }
+        else importEntry(destination, transfer.entries.get(0));
+    }
+
+    static boolean isSnapshotKey(String key)
+    {
+        return WORKING_KEY.equals(key) || RECOVERY_KEY.equals(key)
+            || (key != null && key.startsWith(PRESET_PREFIX));
+    }
+
+    static boolean isNameKey(String key)
+    {
+        return key != null && key.startsWith(NAME_PREFIX);
+    }
+
+    static String normalizeName(String value)
+    {
+        if (value == null)
+        {
+            return "";
+        }
+        final String name = value.replaceAll("[\\p{Cntrl}]", " ").strip();
+        final int count = name.codePointCount(0, name.length());
+        return count <= 32 ? name : name.substring(0, name.offsetByCodePoints(0, 32));
+    }
+
     void clearAll()
     {
         for (int slot = 1; slot <= PRESET_COUNT; slot++)
         {
             configManager.unsetConfiguration(CustomGameTabsConfig.GROUP, presetKey(slot));
+            configManager.unsetConfiguration(CustomGameTabsConfig.GROUP, NAME_PREFIX + slot);
         }
         configManager.unsetConfiguration(CustomGameTabsConfig.GROUP, RECOVERY_KEY);
         configManager.unsetConfiguration(CustomGameTabsConfig.GROUP, WORKING_KEY);

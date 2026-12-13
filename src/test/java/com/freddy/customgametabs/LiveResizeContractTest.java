@@ -47,11 +47,37 @@ public class LiveResizeContractTest
         final String body = source.substring(method, next);
 
         assertTrue("applyLocations missing", method >= 0);
-        assertTrue(body.contains("placeOverlay(overlay, location);"));
+        assertTrue(body.contains("placeResolvedOverlay(overlay, location);"));
         assertTrue(
             "resolved rigid components must not be individually clamped",
             !body.contains("clampTabLocation(location)")
         );
+    }
+
+    @Test
+    public void temporaryPlacementDoesNotWriteOverlayConfiguration() throws IOException
+    {
+        final String source = pluginSource();
+        final int start = source.indexOf("private void placeResolvedOverlay(");
+        final int end = source.indexOf("private void placeOverlay(", start);
+        final String body = source.substring(start, end);
+        assertTrue(body.contains("setPreferredLocation"));
+        assertTrue(!body.contains("saveOverlay("));
+        assertTrue(!body.contains("resetOverlay("));
+        final int resize = source.indexOf("private void handleCanvasResize()");
+        final int next = source.indexOf("private Map<Integer, Point> resolveLocations", resize);
+        assertTrue(!source.substring(resize, next).contains("saveWorkingSnapshot("));
+    }
+
+    @Test
+    public void savedDrawerHandleIsNotReinterpretedAsADefault() throws IOException
+    {
+        final String source = pluginSource();
+        final int start = source.indexOf("private Point resolveDrawerHandle(ActivityLayoutSnapshot snapshot)");
+        final int end = source.indexOf("private void applyLocations", start);
+        final String body = source.substring(start, end);
+        assertTrue(body.contains("return snapshot.resolveDrawerHandle("));
+        assertTrue(!body.contains("defaultFreeformDrawerHandle("));
     }
 
     private static String pluginSource() throws IOException

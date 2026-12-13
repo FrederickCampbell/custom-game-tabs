@@ -75,7 +75,7 @@ public class CustomGameTabsPlugin extends Plugin
     private volatile boolean inputAvailable;
     private volatile long inputGeneration;
     private volatile long lifecycleGeneration;
-    private boolean dragCaptured;
+    private volatile boolean dragCaptured;
 
     private volatile TabLayoutsPanel layoutsPanel;
     private volatile NavigationButton layoutsNavigation;
@@ -86,13 +86,16 @@ public class CustomGameTabsPlugin extends Plugin
     private int lastCanvasWidth = -1;
     private int lastCanvasHeight = -1;
 
-    private boolean leftGestureCaptured;
-    private boolean suppressNextLeftClick;
+    private volatile boolean leftGestureCaptured;
+    private volatile boolean suppressNextLeftClick;
 
     /* Alt-drag bookkeeping. CGT owns the entire Freeform gesture so RuneLite's
      * generic overlay mover cannot independently re-anchor one stone or leak the
      * same Alt-drag through to game-camera input. */
     private boolean altDragGesture;
+    private InputViewport altDragViewport;
+    private StickyGroups groupsBeforeDrag;
+    private ActivityLayoutSnapshot snapshotBeforeDrag;
     private boolean altDragDrawer;
     private int altDragTab = -1;
     private int dragStartMouseX;
@@ -133,7 +136,14 @@ public class CustomGameTabsPlugin extends Plugin
             {
                 final int x = event.getX();
                 final int y = event.getY();
-                queueInput(() -> previewAltDrag(x, y));
+                final InputViewport viewport = captureInputViewport();
+                queueInput(() ->
+                {
+                    if (validateDragViewport(viewport))
+                    {
+                        previewAltDrag(x, y);
+                    }
+                });
                 event.consume();
                 return event;
             }
@@ -158,6 +168,12 @@ public class CustomGameTabsPlugin extends Plugin
         @Override
         public MouseEvent mousePressed(MouseEvent event)
         {
+            // AWT can omit mouseClicked after a drag. Never let an old captured
+            // click suppress a subsequent, unrelated native interface click.
+            if (SwingUtilities.isLeftMouseButton(event))
+            {
+                resetClickGesture();
+            }
             if (client.isMenuOpen())
             {
                 resetClickGesture();
@@ -170,10 +186,21 @@ public class CustomGameTabsPlugin extends Plugin
             {
                 final int x = event.getX();
                 final int y = event.getY();
-                dragCaptured = config.layoutMode() == TabLayoutMode.FREEFORM && ownsInputSurface(x, y);
+                dragCaptured = !config.layoutLocked() && config.layoutMode() == TabLayoutMode.FREEFORM && ownsInputSurface(x, y);
                 if (dragCaptured)
                 {
-                    queueInput(() -> beginAltDrag(x, y));
+                    final InputViewport viewport = captureInputViewport();
+                    queueInput(() ->
+                    {
+                        if (viewport.sameAs(captureInputViewport()))
+                        {
+                            beginAltDrag(x, y);
+                            if (altDragGesture)
+                            {
+                                altDragViewport = viewport;
+                            }
+                        }
+                    });
                     suppressNextLeftClick = true;
                     event.consume();
                 }
@@ -226,10 +253,11 @@ public class CustomGameTabsPlugin extends Plugin
                 }
                 final int endX = event.getX();
                 final int endY = event.getY();
+                final InputViewport viewport = captureInputViewport();
                 dragCaptured = false;
                 queueInput(() ->
                 {
-                    if (altDragGesture)
+                    if (validateDragViewport(viewport))
                     {
                         finishAltDrag(altDragDrawer, altDragTab, dragStartMouseX, dragStartMouseY,
                             endX, endY, dragStartDrawerHandle, copyPoints(dragStartLocations));
@@ -637,6 +665,21 @@ public class CustomGameTabsPlugin extends Plugin
         }
 
         final String key = event.getKey();
+        if ("layoutLocked".equals(key))
+        {
+            clientThread.invoke(() -> {
+                if (!running) return;
+                if (config.layoutLocked()) cancelViewportDrag();
+                dockOverlay.setLayoutLocked(config.layoutLocked());
+                refreshLayoutsPanel();
+            });
+            return;
+        }
+        if (ActivityLayoutStore.isNameKey(key) || ActivityLayoutStore.isSnapshotKey(key))
+        {
+            refreshLayoutsPanel();
+            return;
+        }
         clientThread.invoke(() ->
         {
             if (!running)
@@ -725,7 +768,7 @@ public class CustomGameTabsPlugin extends Plugin
             final Point handle = resolveDrawerHandle(working);
             if (handle != null)
             {
-                repositionFreeformDrawer(handle);
+                repositionFreeformDrawerPreview(handle);
             }
         }
         else
@@ -760,7 +803,7 @@ public class CustomGameTabsPlugin extends Plugin
                 final Point location = forcedLocations == null ? null : forcedLocations.get(tabIndex);
                 if (location != null)
                 {
-                    placeOverlay(overlay, location);
+                    placeResolvedOverlay(overlay, location);
                 }
             }
             stickyGroups = stickyGroups.retain(TabLayout.mainOrder(config));
@@ -768,6 +811,7 @@ public class CustomGameTabsPlugin extends Plugin
         else
         {
             dockOverlay.configurationChanged();
+            dockOverlay.setLayoutLocked(config.layoutLocked());
             overlayManager.add(dockOverlay);
         }
 
@@ -927,12 +971,14 @@ public class CustomGameTabsPlugin extends Plugin
     private void beginAltDrag(int x, int y)
     {
         resetAltDrag();
-        if (config.layoutMode() != TabLayoutMode.FREEFORM || !ownsInputSurface(x, y))
+        if (config.layoutLocked() || config.layoutMode() != TabLayoutMode.FREEFORM || !ownsInputSurface(x, y))
         {
             return;
         }
 
         altDragGesture = true;
+        groupsBeforeDrag = stickyGroups;
+        snapshotBeforeDrag = captureCurrentActivity();
         dragStartMouseX = x;
         dragStartMouseY = y;
 
@@ -981,6 +1027,7 @@ public class CustomGameTabsPlugin extends Plugin
                 final Point canonical = new Point(point);
                 dragStartLocations.put(member, new Point(canonical));
                 canonicalizeOverlayForDrag(overlay, canonical);
+                overlay.setEditingHighlight(true);
             }
         }
 
@@ -1067,9 +1114,10 @@ public class CustomGameTabsPlugin extends Plugin
             if (drawerStart != null)
             {
                 final Point handle = clampHandle(new Point(drawerStart.x + dx, drawerStart.y + dy));
+                if (!handle.equals(drawerStart)) rememberDragUndo();
                 repositionFreeformDrawer(handle);
                 log.debug("[CGT 2.2.2] finish drawer drag handle={}", handle);
-                saveWorkingSnapshot();
+                saveWorkingSnapshot(false);
             }
             return;
         }
@@ -1117,6 +1165,7 @@ public class CustomGameTabsPlugin extends Plugin
             }
         }
 
+        if (!proposed.equals(starts)) rememberDragUndo();
         for (Map.Entry<Integer, Point> entry : proposed.entrySet())
         {
             final CustomGameTabOverlay overlay = overlayForTab(entry.getKey());
@@ -1143,7 +1192,7 @@ public class CustomGameTabsPlugin extends Plugin
             delta,
             stickyGroups.asLists()
         );
-        saveWorkingSnapshot();
+        saveWorkingSnapshot(false);
     }
 
     private void canonicalizeOverlayForDrag(CustomGameTabOverlay overlay, Point location)
@@ -1197,9 +1246,78 @@ public class CustomGameTabsPlugin extends Plugin
         return new Point(clampedX, clampedY);
     }
 
+    /** RuneLite translates events before our listener. This signature is only
+     * a validity check: it must never be used to translate event coordinates. */
+    private InputViewport captureInputViewport()
+    {
+        final Dimension logical = client.getRealDimensions();
+        final boolean stretched = client.isStretchedEnabled();
+        return new InputViewport(logical, stretched ? client.getStretchedDimensions() : logical, stretched);
+    }
+
+    private boolean validateDragViewport(InputViewport eventViewport)
+    {
+        if (!altDragGesture || altDragViewport == null)
+        {
+            return false;
+        }
+        if (!altDragViewport.sameAs(eventViewport) || !altDragViewport.sameAs(captureInputViewport()))
+        {
+            cancelViewportDrag();
+            return false;
+        }
+        return true;
+    }
+
+    /** A resize or scaling toggle makes the old drag origin incomparable.
+     * Restore the pre-gesture preview without committing transient coordinates.
+     * AWT retains ownership of the original press until release. */
+    private void cancelViewportDrag()
+    {
+        if (!altDragGesture)
+        {
+            return;
+        }
+        if (altDragDrawer && dragStartDrawerHandle != null)
+        {
+            repositionFreeformDrawerPreview(dragStartDrawerHandle);
+            drawerOverlay.invalidateHitRegions();
+        }
+        for (Map.Entry<Integer, Point> entry : dragStartLocations.entrySet())
+        {
+            final CustomGameTabOverlay overlay = overlayForTab(entry.getKey());
+            if (overlay != null)
+            {
+                overlay.setPreferredPosition(null);
+                overlay.setPreferredLocation(new Point(entry.getValue()));
+                overlay.getBounds().setLocation(entry.getValue());
+                overlay.invalidateHitRegions();
+                overlay.revalidate();
+            }
+        }
+        if (groupsBeforeDrag != null)
+        {
+            stickyGroups = groupsBeforeDrag;
+        }
+        resetAltDrag();
+    }
+
+    private void rememberDragUndo()
+    {
+        if (snapshotBeforeDrag != null) activityLayoutStore.saveRecovery(snapshotBeforeDrag);
+    }
+
     private void resetAltDrag()
     {
+        for (int tab : dragStartLocations.keySet())
+        {
+            CustomGameTabOverlay overlay = overlayForTab(tab);
+            if (overlay != null) overlay.setEditingHighlight(false);
+        }
+        snapshotBeforeDrag = null;
         altDragGesture = false;
+        altDragViewport = null;
+        groupsBeforeDrag = null;
         altDragDrawer = false;
         altDragTab = -1;
         dragStartDrawerHandle = null;
@@ -1231,13 +1349,13 @@ public class CustomGameTabsPlugin extends Plugin
 
     private void setDrawerExpanded(boolean expanded, boolean save)
     {
-        final Point anchor = drawerOverlay.getHandleLocation();
+        final Point anchor = drawerOverlay.intendedHandleLocation();
         drawerExpanded = expanded;
         drawerOverlay.setExpanded(expanded);
 
         if (config.layoutMode() == TabLayoutMode.FREEFORM)
         {
-            repositionFreeformDrawer(
+            repositionFreeformDrawerPreview(
                 anchor == null ? defaultFreeformDrawerHandle(currentFreeformLocations()) : anchor
             );
         }
@@ -1321,7 +1439,7 @@ public class CustomGameTabsPlugin extends Plugin
             ? defaultFreeformDrawerHandle(currentFreeformLocations()) : handle;
         return DrawerPlacement.choose(config.drawerDirection(), anchor, dock,
             TabLayout.drawerOrder(config).size(), DockMetrics.buttonCellSize(config),
-            DockMetrics.gap(config), client.getRealDimensions());
+            DockMetrics.gap(config), client.getRealDimensions(), config.autoFitDrawer(), config.drawerTabsPerLine());
     }
 
     private void placeDrawerHandle(Point handle, boolean persist)
@@ -1334,6 +1452,13 @@ public class CustomGameTabsPlugin extends Plugin
             clamp(topLeft.y, 0, Math.max(0, canvas.height - content.height))
         );
 
+        if (!config.autoFitDrawer())
+        {
+            // A user-selected handle is the anchor. Never move it to accommodate expansion.
+            clampedTopLeft.setLocation(topLeft);
+        }
+
+        drawerOverlay.getBounds().setSize(content);
         if (persist)
         {
             overlayManager.resetOverlay(drawerOverlay);
@@ -1463,9 +1588,151 @@ public class CustomGameTabsPlugin extends Plugin
         return config.stickTogether();
     }
 
+    int getButtonScale() { return config.buttonScale(); }
+    int getButtonSpacing() { return config.gap(); }
+    boolean isSnapButtons() { return config.snapLooseButtons(); }
+    boolean isLayoutLocked() { return config.layoutLocked(); }
+    void setButtonScale(int value) { if (value != config.buttonScale()) configManager.setConfiguration(CustomGameTabsConfig.GROUP, "buttonScale", clamp(value, 25, 200)); }
+    void setButtonSpacing(int value) { if (value != config.gap()) configManager.setConfiguration(CustomGameTabsConfig.GROUP, "gap", clamp(value, 0, 20)); }
+    void setSnapButtons(boolean value) { if (value != config.snapLooseButtons()) configManager.setConfiguration(CustomGameTabsConfig.GROUP, "snapLooseButtons", value); }
+    void setLayoutLocked(boolean value) { if (value != config.layoutLocked()) configManager.setConfiguration(CustomGameTabsConfig.GROUP, "layoutLocked", value); }
+
+    void exportLayouts(int slot, boolean all, boolean current, java.util.function.Consumer<String> result)
+    {
+        clientThread.invoke(() -> {
+            if (!running) return;
+            try
+            {
+                LayoutTransfer transfer;
+                if (all) transfer = activityLayoutStore.exportAll();
+                else if (current)
+                {
+                    if (!inputAvailable || !hasRenderableLayout()) { showLayoutsStatus("Log in to export current layout"); return; }
+                    ActivityLayoutSnapshot snapshot = captureCurrentActivity();
+                    transfer = new LayoutTransfer(false, java.util.Collections.singletonList(new LayoutTransfer.Entry(slot, "Current layout", snapshot.encode())));
+                }
+                else transfer = new LayoutTransfer(false, java.util.Collections.singletonList(activityLayoutStore.exportEntry(slot)));
+                String text = transfer.encode();
+                SwingUtilities.invokeLater(() -> { if (running) result.accept(text); });
+            }
+            catch (IllegalArgumentException ex) { showLayoutsStatus("Cannot export this layout"); }
+        });
+    }
+
+    void importLayouts(LayoutTransfer transfer, int slot)
+    {
+        clientThread.invoke(() -> {
+            if (!running) return;
+            activityLayoutStore.importTransfer(transfer, slot);
+            refreshLayoutsPanel();
+            showLayoutsStatus(transfer.all ? "Imported saved layouts" : "Imported layout " + slot);
+        });
+    }
+
+    void duplicateActivityPreset(int from, int to)
+    {
+        clientThread.invoke(() -> {
+            if (!running || from == to) return;
+            try
+            {
+                activityLayoutStore.importEntry(to, activityLayoutStore.exportEntry(from));
+                refreshLayoutsPanel();
+                showLayoutsStatus("Copied layout to slot " + to);
+            }
+            catch (IllegalArgumentException ex) { showLayoutsStatus("Cannot duplicate this layout"); }
+        });
+    }
+
+    void requestTabIcons(java.util.function.Consumer<Map<Integer, BufferedImage>> result)
+    {
+        clientThread.invoke(() -> {
+            if (!running) return;
+            LayoutSpec layout = LayoutSpec.forRoot(client.getTopLevelInterfaceId());
+            Map<Integer, BufferedImage> icons = new LinkedHashMap<>();
+            if (layout != null)
+                for (int tab = 0; tab < LayoutSpec.TABS.length; tab++)
+                {
+                    BufferedImage image = iconRenderer.imageFor(client.getWidget(layout.getIconId(tab)));
+                    if (image != null) icons.put(tab, image);
+                }
+            SwingUtilities.invokeLater(() -> { if (running) result.accept(icons); });
+        });
+    }
+
+    boolean isPresetOccupied(int slot) { return activityLayoutStore.isPresetOccupied(slot); }
+
+    /** Return one freeform tab to its existing reset-grid slot, never move its neighbours. */
+    void resetTabPosition(int tab)
+    {
+        clientThread.invoke(() -> {
+            if (!running || !inputAvailable || config.layoutLocked() || config.layoutMode() != TabLayoutMode.FREEFORM) return;
+            CustomGameTabOverlay overlay = overlayForTab(tab);
+            if (overlay == null) return;
+            Map<Integer, Point> positions = currentFreeformLocations();
+            ActivityLayoutSnapshot previous = activityLayoutStore.loadWorking();
+            Dimension canvas = client.getRealDimensions();
+            if (previous != null && (previous.getCanvasWidth() != canvas.width || previous.getCanvasHeight() != canvas.height
+                || !previous.intendedLocations().equals(positions)))
+            {
+                showLayoutsStatus("Restore the saved viewport before resetting a tab"); return;
+            }
+            Point target = buildWorkingGrid().get(tab);
+            if (target == null || target.equals(positions.get(tab))) return;
+            int cell = DockMetrics.buttonCellSize(config);
+            Rectangle proposed = new Rectangle(target.x, target.y, cell, cell);
+            if (target.x < 0 || target.y < 0 || proposed.getMaxX() > canvas.width || proposed.getMaxY() > canvas.height)
+            { showLayoutsStatus("Grid slot is outside the viewport"); return; }
+            for (Map.Entry<Integer, Point> entry : positions.entrySet())
+                if (entry.getKey() != tab && proposed.intersects(new Rectangle(entry.getValue().x, entry.getValue().y, cell, cell)))
+                { showLayoutsStatus("Grid slot is occupied; move the other tab first"); return; }
+            if (config.drawerEnabled() && drawerOverlay.getBounds() != null && proposed.intersects(drawerOverlay.getBounds()))
+            { showLayoutsStatus("Grid slot is occupied by the drawer"); return; }
+            saveRecoverySnapshot();
+            placeOverlay(overlay, target);
+            positions.put(tab, target);
+            stickyGroups = config.stickTogether() ? StickyGroups.detect(positions, cell, DockMetrics.gap(config)) : new StickyGroups();
+            saveWorkingSnapshot(false);
+            refreshLayoutsPanel();
+            showLayoutsStatus("Reset tab position");
+        });
+    }
+
+    void resetTabOrder()
+    {
+        List<Integer> order = new ArrayList<>();
+        for (int tab = 0; tab < LayoutSpec.TABS.length; tab++) order.add(tab);
+        configManager.setConfiguration(CustomGameTabsConfig.GROUP, "tabOrder", TabLayout.canonicalOrderString(order));
+    }
+
     boolean hasActivityPreset(int slot)
     {
         return activityLayoutStore.hasPreset(slot);
+    }
+
+    String getActivityPresetName(int slot)
+    {
+        return activityLayoutStore.presetName(slot);
+    }
+
+    void renameActivityPreset(int slot, String value)
+    {
+        clientThread.invoke(() ->
+        {
+            if (!running) { return; }
+            activityLayoutStore.renamePreset(slot, value);
+            refreshLayoutsPanel();
+            showLayoutsStatus("Renamed layout " + slot);
+        });
+    }
+
+    DockGrowth getDockGrowth() { return config.dockGrowth(); }
+
+    void setDockGrowth(DockGrowth growth)
+    {
+        if (growth != null && growth != config.dockGrowth())
+        {
+            configManager.setConfiguration(CustomGameTabsConfig.GROUP, "dockGrowth", growth.name());
+        }
     }
 
     boolean hasPreviousLayout()
@@ -1696,7 +1963,7 @@ public class CustomGameTabsPlugin extends Plugin
             }
             saveRecoverySnapshot();
             applyLocations(buildWorkingGrid());
-            saveWorkingSnapshot();
+            saveWorkingSnapshot(false);
             showLayoutsStatus("Working layout reset");
             refreshLayoutsPanel();
         });
@@ -1720,6 +1987,32 @@ public class CustomGameTabsPlugin extends Plugin
         });
     }
 
+    /** Optional recovery of the legacy snapshot saved by the experimental RC4 upgrade. */
+    boolean hasUpgradeBackup()
+    {
+        return ActivityLayoutSnapshot.parse(configManager.getConfiguration(
+            CustomGameTabsConfig.GROUP, "modularPlacementBackupRC4Legacy")) != null;
+    }
+
+    void restoreUpgradeBackup()
+    {
+        clientThread.invoke(() ->
+        {
+            if (!running || !inputAvailable) return;
+            final ActivityLayoutSnapshot snapshot = ActivityLayoutSnapshot.parse(configManager.getConfiguration(
+                CustomGameTabsConfig.GROUP, "modularPlacementBackupRC4Legacy"));
+            if (snapshot == null)
+            {
+                showLayoutsStatus("No readable upgrade backup");
+                return;
+            }
+            saveRecoverySnapshot();
+            applyActivitySnapshot(snapshot);
+            refreshLayoutsPanel();
+            showLayoutsStatus("Restored saved upgrade layout");
+        });
+    }
+
     private void applyActivitySnapshot(ActivityLayoutSnapshot snapshot)
     {
         applyActivitySettings(snapshot);
@@ -1730,6 +2023,7 @@ public class CustomGameTabsPlugin extends Plugin
             ? resolveDrawerHandle(snapshot)
             : null;
         rebuildOverlays(locations, handle);
+        activityLayoutStore.saveWorking(snapshot);
     }
 
     private void applyActivitySettings(ActivityLayoutSnapshot snapshot)
@@ -1779,6 +2073,7 @@ public class CustomGameTabsPlugin extends Plugin
                 configManager.setConfiguration(CustomGameTabsConfig.GROUP, "hoverColor", appearance.getHoverColor());
                 configManager.setConfiguration(CustomGameTabsConfig.GROUP, "selectedColor", appearance.getSelectedColor());
                 configManager.setConfiguration(CustomGameTabsConfig.GROUP, "borderColor", appearance.getBorderColor());
+                configManager.setConfiguration(CustomGameTabsConfig.GROUP, "dockGrowth", appearance.getDockGrowth().name());
             }
 
             drawerExpanded = snapshot.isDrawerExpanded();
@@ -1794,7 +2089,19 @@ public class CustomGameTabsPlugin extends Plugin
 
     private ActivityLayoutSnapshot captureCurrentActivity()
     {
+        return captureCurrentActivity(true);
+    }
+
+    private ActivityLayoutSnapshot captureCurrentActivity(boolean preservePlacement)
+    {
         final Dimension dimensions = client.getRealDimensions();
+        final ActivityLayoutSnapshot prior = preservePlacement ? activityLayoutStore.loadWorking() : null;
+        final Map<Integer, Point> liveLocations = currentFreeformLocations();
+        final Map<Integer, Point> intended = prior == null ? null : prior.intendedLocations();
+        final boolean reusePlacement = prior != null
+            && config.layoutMode() == TabLayoutMode.FREEFORM
+            && prior.getLayoutMode() == TabLayoutMode.FREEFORM
+            && intended.keySet().equals(liveLocations.keySet());
         final TabState[] states = new TabState[LayoutSpec.TABS.length];
         for (int tab = 0; tab < states.length; tab++)
         {
@@ -1802,8 +2109,8 @@ public class CustomGameTabsPlugin extends Plugin
         }
 
         return new ActivityLayoutSnapshot(
-            dimensions.width,
-            dimensions.height,
+            reusePlacement ? prior.getCanvasWidth() : dimensions.width,
+            reusePlacement ? prior.getCanvasHeight() : dimensions.height,
             config.layoutMode(),
             config.buttonsPerRow(),
             TabLayout.fullOrder(config),
@@ -1812,10 +2119,10 @@ public class CustomGameTabsPlugin extends Plugin
             config.drawerDirection(),
             config.drawerCloseAfterSelection(),
             drawerExpanded,
-            drawerOverlay.getHandleLocation(),
+            reusePlacement ? prior.getDrawerHandle() : drawerOverlay.intendedHandleLocation(),
             config.stickTogether(),
             stickyGroups,
-            currentFreeformLocations(),
+            reusePlacement ? intended : liveLocations,
             new ActivityLayoutSnapshot.Appearance(
                 config.buttonScale(),
                 config.gap(),
@@ -1827,7 +2134,8 @@ public class CustomGameTabsPlugin extends Plugin
                 config.buttonColor(),
                 config.hoverColor(),
                 config.selectedColor(),
-                config.borderColor()
+                config.borderColor(),
+                config.dockGrowth() == DockGrowth.RIGHT_DOWN ? null : config.dockGrowth()
             )
         );
     }
@@ -1843,7 +2151,12 @@ public class CustomGameTabsPlugin extends Plugin
 
     private void saveWorkingSnapshot()
     {
-        final ActivityLayoutSnapshot snapshot = captureCurrentActivity();
+        saveWorkingSnapshot(true);
+    }
+
+    private void saveWorkingSnapshot(boolean preservePlacement)
+    {
+        final ActivityLayoutSnapshot snapshot = captureCurrentActivity(preservePlacement);
         if (snapshot != null)
         {
             activityLayoutStore.saveWorking(snapshot);
@@ -1852,9 +2165,15 @@ public class CustomGameTabsPlugin extends Plugin
 
     private void handleCanvasResize()
     {
+        // Display-only scaling changes matter too, even if logical size is unchanged.
+        if (altDragGesture && altDragViewport != null && !altDragViewport.sameAs(captureInputViewport()))
+        {
+            cancelViewportDrag();
+        }
         final Dimension dimensions = client.getRealDimensions();
-        final int width = Math.max(1, dimensions.width);
-        final int height = Math.max(1, dimensions.height);
+        if (dimensions == null || dimensions.width <= 0 || dimensions.height <= 0) return;
+        final int width = dimensions.width;
+        final int height = dimensions.height;
 
         if (lastCanvasWidth <= 0 || lastCanvasHeight <= 0)
         {
@@ -1882,10 +2201,14 @@ public class CustomGameTabsPlugin extends Plugin
         lastCanvasWidth = width;
         lastCanvasHeight = height;
 
-        if (client.getGameState() != GameState.LOGGED_IN
-            || config.layoutMode() != TabLayoutMode.FREEFORM)
+        if (client.getGameState() != GameState.LOGGED_IN)
         {
             return;
+        }
+        if (config.layoutMode() == TabLayoutMode.DOCKED)
+        {
+            dockOverlay.configurationChanged();
+            return; // RuneLite retains native dock anchoring and dragging.
         }
 
         final ActivityLayoutSnapshot working = activityLayoutStore.loadWorking();
@@ -1906,7 +2229,7 @@ public class CustomGameTabsPlugin extends Plugin
             final Point handle = resolveDrawerHandle(working);
             if (handle != null)
             {
-                repositionFreeformDrawer(handle);
+                repositionFreeformDrawerPreview(handle);
             }
         }
 
@@ -1941,24 +2264,7 @@ public class CustomGameTabsPlugin extends Plugin
     {
         final Dimension dimensions = client.getRealDimensions();
         final int cell = DockMetrics.buttonCellSize(config);
-        final Point raw = snapshot.getDrawerHandle();
-
-        /* 2.2.0's original Freeform default was the isolated top-right corner.
-         * Migrate only that exact legacy default; intentionally moved handles
-         * remain exactly where the user saved them. */
-        if (raw != null
-            && Math.abs(raw.x - Math.max(0, snapshot.getCanvasWidth() - cell - 12)) <= 4
-            && Math.abs(raw.y - 12) <= 4)
-        {
-            final Point migrated = defaultFreeformDrawerHandle(resolveLocations(snapshot));
-            log.debug(
-                "[CGT 2.2.2] migrated legacy drawer handle {} -> {}",
-                raw,
-                migrated
-            );
-            return migrated;
-        }
-
+        // A saved handle is user intent, even if it matches the historical default.
         return snapshot.resolveDrawerHandle(
             dimensions.width,
             dimensions.height,
@@ -1981,9 +2287,22 @@ public class CustomGameTabsPlugin extends Plugin
                  * components. Never clamp each tab independently here: that
                  * is precisely what collapses a right-edge sticky group into
                  * a stack when the canvas narrows. */
-                placeOverlay(overlay, location);
+                placeResolvedOverlay(overlay, location);
             }
         }
+    }
+
+    private void placeResolvedOverlay(CustomGameTabOverlay overlay, Point location)
+    {
+        // CGT-owned, non-movable overlays have an absolute native origin established at creation/drag.
+        // RuneLite's origin setters are package-private; never use reflection to access them.
+        overlay.setPreferredPosition(null);
+        overlay.setPreferredLocation(new Point(location));
+        overlay.getBounds().setLocation(location);
+        int cell = DockMetrics.buttonCellSize(config);
+        overlay.getBounds().setSize(cell, cell);
+        overlay.invalidateHitRegions();
+        overlay.revalidate();
     }
 
     private void placeOverlay(CustomGameTabOverlay overlay, Point location)
@@ -2013,13 +2332,13 @@ public class CustomGameTabsPlugin extends Plugin
         for (CustomGameTabOverlay overlay : looseOverlays)
         {
             final Rectangle bounds = overlay.getBounds();
-            if (bounds != null && !bounds.isEmpty())
-            {
-                current.put(overlay.getTabIndex(), bounds.getLocation());
-            }
-            else if (overlay.getPreferredLocation() != null)
+            if (overlay.getPreferredLocation() != null)
             {
                 current.put(overlay.getTabIndex(), new Point(overlay.getPreferredLocation()));
+            }
+            else if (bounds != null && !bounds.isEmpty())
+            {
+                current.put(overlay.getTabIndex(), bounds.getLocation());
             }
         }
         return current;

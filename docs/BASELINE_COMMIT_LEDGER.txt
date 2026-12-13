@@ -1,0 +1,221 @@
+* (HEAD detached at 97ce242)
+  main
+  remotes/origin/HEAD -> origin/main
+  remotes/origin/audit/input-lifecycle-polish
+  remotes/origin/fix/inventory-tooltip-ownership-guard
+  remotes/origin/main
+97ce242 2026-11-14T04:34:18-08:00 docs: record inventory tooltip regression evidence and live retest matrix
+
+ docs/INVENTORY_TOOLTIP_RETEST.md | 32 ++++++++++++++++++++++++++++++++
+ 1 file changed, 32 insertions(+)
+ac82906 2026-11-14T04:33:11-08:00 test: assert foreign inventory menus are never rewritten
+
+ .../customgametabs/NativeTabMenuBridgeTest.java       | 19 +++++++++++++++++++
+ 1 file changed, 19 insertions(+)
+dc72ea2 2026-11-14T04:32:55-08:00 test: handle missing canvas cursor without touching menus
+
+ src/test/java/com/freddy/customgametabs/InputPipelineTest.java | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+3804572 2026-11-14T04:32:18-08:00 fix: refresh native panel bounds before menu interception
+
+ .../com/freddy/customgametabs/CustomGameTabsPlugin.java  | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+e105c36 2026-11-14T04:30:39-08:00 test: reproduce stale inventory-panel ownership during menu sort
+
+ .../freddy/customgametabs/InputPipelineTest.java   | 26 ++++++++++++++++++++++
+ 1 file changed, 26 insertions(+)
+d7d92ae 2026-11-14T03:43:40-08:00 Merge PR #5: robust Custom Game Tabs 2.3.0
+1ac80d6 2026-11-14T03:42:42-08:00 Document accepted 2.3.0 release and Combat menu regression fix
+
+ CHANGELOG.md | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+cfc0fa6 2026-11-14T03:42:38-08:00 Release 2.3.0: update Plugin Hub metadata
+
+ runelite-plugin.properties | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+e53ce12 2026-11-14T03:42:36-08:00 Release 2.3.0: update Gradle project version
+
+ build.gradle | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+a4933f6 2026-11-14T02:36:17-08:00 Document Combat tooltip collision with Sailing Reorderer and targeted correction
+
+ docs/PR5_REGRESSION_FOLLOWUP.md | 21 +++++++++++++++++++++
+ 1 file changed, 21 insertions(+)
+f5c9ea3 2026-11-14T02:35:25-08:00 Regress primary Combat tab menu action with Sailing Reorderer options
+
+ .../customgametabs/NativeTabMenuBridgeTest.java    | 80 ++++++++++++++++++++++
+ 1 file changed, 80 insertions(+)
+7c5136b 2026-11-14T02:35:04-08:00 Keep native tab operation primary when managed widget options are present
+
+ .../freddy/customgametabs/NativeTabMenuBridge.java | 38 ++++++++++++++++++++++
+ 1 file changed, 38 insertions(+)
+60bccd0 2026-11-14T01:38:04-08:00 Fix live-test regressions in frame hitboxes, tooltip ordering and sidebar density
+
+ CHANGELOG.md                                       |   1 +
+ docs/ENGINEERING_AUDIT.md                          |   2 +
+ docs/MANUAL_TEST_PLAN.md                           |   2 +
+ docs/PR5_REGRESSION_FOLLOWUP.md                    |  32 ++++
+ .../customgametabs/CustomGameTabOverlay.java       |  31 +++-
+ .../customgametabs/CustomGameTabsOverlay.java      |  38 ++--
+ .../customgametabs/CustomGameTabsPlugin.java       | 196 ++++++++-------------
+ .../com/freddy/customgametabs/DrawerOverlay.java   |  31 +++-
+ .../com/freddy/customgametabs/DrawerPlacement.java |  56 ++++++
+ .../com/freddy/customgametabs/TabLayoutsPanel.java |  14 +-
+ .../freddy/customgametabs/TabTooltipPresenter.java |  26 ++-
+ .../freddy/customgametabs/DrawerPlacementTest.java |  27 +++
+ .../freddy/customgametabs/InputPipelineTest.java   |  92 +++++++++-
+ .../customgametabs/OverlayHitLifecycleTest.java    |  19 +-
+ .../freddy/customgametabs/TabLayoutsPanelTest.java |   1 +
+ .../customgametabs/TabTooltipPresenterTest.java    |  78 ++++++++
+ 16 files changed, 482 insertions(+), 164 deletions(-)
+34fef81 2026-11-14T00:47:58-08:00 Fix stretched input and overlay lifecycle; add responsive layouts and audit regressions
+
+ .github/workflows/verify.yml                       |  15 ++
+ CHANGELOG.md                                       |   9 +
+ README.md                                          |   8 +-
+ build.gradle                                       |  10 +
+ docs/ENGINEERING_AUDIT.md                          |  99 +++++++
+ docs/MANUAL_TEST_PLAN.md                           |  32 +++
+ gradle/wrapper/gradle-wrapper.properties           |   2 +
+ gradlew                                            |   0
+ .../freddy/customgametabs/ActivityLayoutStore.java |  18 +-
+ .../customgametabs/CustomGameTabOverlay.java       |  58 ++---
+ .../customgametabs/CustomGameTabsConfig.java       |   4 +-
+ .../customgametabs/CustomGameTabsOverlay.java      | 101 ++------
+ .../customgametabs/CustomGameTabsPlugin.java       | 286 ++++++++++++++-------
+ .../com/freddy/customgametabs/DockMetrics.java     |  15 ++
+ .../com/freddy/customgametabs/DrawerAnimation.java |  28 ++
+ .../com/freddy/customgametabs/DrawerGeometry.java  |  63 +++++
+ .../com/freddy/customgametabs/DrawerOverlay.java   | 253 ++++--------------
+ .../freddy/customgametabs/NativeTabController.java |  11 +-
+ .../com/freddy/customgametabs/TabHitRegions.java   |  71 +++++
+ .../com/freddy/customgametabs/TabIconRenderer.java |  53 +++-
+ .../java/com/freddy/customgametabs/TabLayout.java  |  29 +--
+ .../com/freddy/customgametabs/TabLayoutsPanel.java |  92 ++++++-
+ .../com/freddy/customgametabs/TabSnapManager.java  |  58 +----
+ .../customgametabs/ActivityLayoutStoreTest.java    |  25 ++
+ .../DrawerAnimationContractTest.java               |  39 +--
+ .../freddy/customgametabs/DrawerGeometryTest.java  |  47 ++++
+ .../FreeformPlacementContractTest.java             |  27 +-
+ .../freddy/customgametabs/InputPipelineTest.java   | 242 +++++++++++++++++
+ .../java/com/freddy/customgametabs/LayoutTest.java |  15 ++
+ .../customgametabs/NativeTabActivationTest.java    |  51 ++++
+ .../customgametabs/NativeTabPresentationTest.java  |  26 ++
+ .../customgametabs/OverlayHitLifecycleTest.java    |  87 +++++++
+ .../freddy/customgametabs/TabHitRegionsTest.java   |  41 +++
+ .../freddy/customgametabs/TabIconRendererTest.java |  49 ++++
+ .../freddy/customgametabs/TabLayoutsPanelTest.java |  83 ++++++
+ 35 files changed, 1484 insertions(+), 563 deletions(-)
+f7c861f 2026-09-15T19:41:17-07:00 Release Custom Game Tabs 2.2.2
+
+ .gitignore                                         |    1 +
+ CHANGELOG.md                                       |   85 +-
+ LICENSE                                            |    2 +-
+ README.md                                          |   67 +-
+ build.gradle                                       |    6 +-
+ icon.png                                           |  Bin 0 -> 577 bytes
+ runelite-plugin.properties                         |    4 +-
+ .../customgametabs/ActivityLayoutSnapshot.java     |  955 ++++++++
+ .../freddy/customgametabs/ActivityLayoutStore.java |  116 +
+ .../CustomGameTabOverlay.java}                     |   82 +-
+ .../customgametabs/CustomGameTabsConfig.java       |  211 ++
+ .../CustomGameTabsOverlay.java}                    |  227 +-
+ .../customgametabs/CustomGameTabsPlugin.java       | 2425 ++++++++++++++++++++
+ .../DockMetrics.java                               |   14 +-
+ .../com/freddy/customgametabs/DrawerDirection.java |   23 +
+ .../com/freddy/customgametabs/DrawerOverlay.java   |  574 +++++
+ .../LayoutSpec.java                                |  132 +-
+ .../freddy/customgametabs/NativeTabController.java |  230 ++
+ .../freddy/customgametabs/NativeTabMenuBridge.java |  177 ++
+ .../customgametabs/NativeTabPresentation.java      |  127 +
+ .../SnapDirection.java                             |    2 +-
+ .../com/freddy/customgametabs/StickyGroups.java    |  236 ++
+ .../TabDefinition.java                             |    2 +-
+ .../TabIconRenderer.java                           |    2 +-
+ .../java/com/freddy/customgametabs/TabLayout.java  |  232 ++
+ .../com/freddy/customgametabs/TabLayoutMode.java   |   20 +
+ .../com/freddy/customgametabs/TabLayoutsPanel.java |  382 +++
+ .../com/freddy/customgametabs/TabSnapManager.java  |  224 ++
+ .../java/com/freddy/customgametabs/TabState.java   |   21 +
+ .../freddy/customgametabs/TabTooltipPresenter.java |   57 +
+ .../com/freddy/verticaltabs/LooseSnapManager.java  |  651 ------
+ .../com/freddy/verticaltabs/SidePanelManager.java  |  540 -----
+ .../java/com/freddy/verticaltabs/TabLayout.java    |  210 --
+ .../com/freddy/verticaltabs/VanillaTabHider.java   |  178 --
+ .../freddy/verticaltabs/VerticalTabsConfig.java    |  467 ----
+ .../freddy/verticaltabs/VerticalTabsPlugin.java    |  721 ------
+ .../ActivityAppearancePresetContractTest.java      |   50 +
+ .../customgametabs/ActivityLayoutSnapshotTest.java |  335 +++
+ .../customgametabs/ConfigApiVisibilityTest.java    |   31 +
+ .../CustomGameTabsPluginTest.java}                 |    8 +-
+ .../DrawerAnimationContractTest.java               |   27 +
+ .../FreeformPlacementContractTest.java             |   96 +
+ .../LayoutTest.java                                |   36 +-
+ .../customgametabs/LiveResizeContractTest.java     |   63 +
+ .../LoadingScreenPersistenceContractTest.java      |   53 +
+ .../customgametabs/NativeTabControllerTest.java    |   25 +
+ .../PluginHubComplianceTest.java                   |    2 +-
+ .../freddy/customgametabs/StickyGroupsTest.java    |   64 +
+ .../freddy/verticaltabs/SidePanelStateTest.java    |   85 -
+ 49 files changed, 7157 insertions(+), 3121 deletions(-)
+0a296cc 2026-08-24T02:38:48-07:00 Fix side panel locking and tab state
+
+ .../freddy/verticaltabs/IndividualTabOverlay.java  |  19 +-
+ .../java/com/freddy/verticaltabs/LayoutSpec.java   |  86 +++++
+ .../com/freddy/verticaltabs/LooseSnapManager.java  |   6 +-
+ .../com/freddy/verticaltabs/SidePanelManager.java  | 398 ++++++++++++++++++---
+ .../freddy/verticaltabs/VerticalTabsConfig.java    |   4 +-
+ .../freddy/verticaltabs/VerticalTabsOverlay.java   |  46 ++-
+ .../freddy/verticaltabs/VerticalTabsPlugin.java    | 120 ++++++-
+ .../freddy/verticaltabs/SidePanelStateTest.java    |  85 +++++
+ 8 files changed, 695 insertions(+), 69 deletions(-)
+fed9095 2026-08-23T13:55:24-07:00 Refactor custom game tabs for Plugin Hub review
+
+ .gitignore                                         |   1 +
+ AGENTS.md                                          | 163 +++++++++++++
+ CHANGELOG.md                                       |   9 +
+ README.md                                          |  30 +++
+ build.gradle                                       |  25 +-
+ gradle/wrapper/gradle-wrapper.jar                  | Bin 0 -> 43583 bytes
+ gradle/wrapper/gradle-wrapper.properties           |   8 +
+ gradlew                                            | 252 +++++++++++++++++++++
+ gradlew.bat                                        |  94 ++++++++
+ .../java/com/freddy/verticaltabs/DockMetrics.java  |   8 -
+ .../java/com/freddy/verticaltabs/LayoutSpec.java   |  59 ++---
+ .../com/freddy/verticaltabs/SidePanelManager.java  |  70 +++---
+ .../com/freddy/verticaltabs/TabDefinition.java     |   9 +-
+ .../com/freddy/verticaltabs/VanillaTabHider.java   |  56 +++--
+ .../com/freddy/verticaltabs/LayoutSelfTest.java    |  37 ---
+ .../java/com/freddy/verticaltabs/LayoutTest.java   |  69 ++++++
+ .../verticaltabs/PluginHubComplianceTest.java      |  81 +++++++
+ 17 files changed, 806 insertions(+), 165 deletions(-)
+aa817e3 2026-08-23T07:47:55-07:00 Fix LICENSE for Plugin Hub review
+
+ LICENSE | 24 +++++++++++++++++-------
+ 1 file changed, 17 insertions(+), 7 deletions(-)
+8e6eb34 2026-07-31T04:43:21-07:00 Release Custom Game Tabs 1.0.0
+
+ .gitattributes                                     |   5 +
+ .gitignore                                         |  27 +
+ CHANGELOG.md                                       |  10 +
+ LICENSE                                            |  16 +
+ README.md                                          |  24 +
+ build.gradle                                       |  84 +++
+ runelite-plugin.properties                         |   7 +
+ settings.gradle                                    |   1 +
+ .../java/com/freddy/verticaltabs/DockMetrics.java  |  92 +++
+ .../freddy/verticaltabs/IndividualTabOverlay.java  | 206 +++++++
+ .../java/com/freddy/verticaltabs/LayoutSpec.java   | 156 +++++
+ .../com/freddy/verticaltabs/LooseSnapManager.java  | 649 +++++++++++++++++++++
+ .../com/freddy/verticaltabs/SidePanelManager.java  | 238 ++++++++
+ .../com/freddy/verticaltabs/SnapDirection.java     |   9 +
+ .../com/freddy/verticaltabs/TabDefinition.java     |  30 +
+ .../com/freddy/verticaltabs/TabIconRenderer.java   | 239 ++++++++
+ .../java/com/freddy/verticaltabs/TabLayout.java    | 210 +++++++
+ .../com/freddy/verticaltabs/VanillaTabHider.java   | 154 +++++
+ .../freddy/verticaltabs/VerticalTabsConfig.java    | 467 +++++++++++++++
+ .../freddy/verticaltabs/VerticalTabsOverlay.java   | 409 +++++++++++++
+ .../freddy/verticaltabs/VerticalTabsPlugin.java    | 613 +++++++++++++++++++
+ .../com/freddy/verticaltabs/LayoutSelfTest.java    |  37 ++
+ .../verticaltabs/VerticalTabsPluginTest.java       |  17 +
+ 23 files changed, 3700 insertions(+)

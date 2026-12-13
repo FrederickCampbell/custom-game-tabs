@@ -5,6 +5,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
 import java.awt.Point;
+import java.awt.Rectangle;
 import java.awt.Polygon;
 import java.awt.RenderingHints;
 import java.awt.geom.Rectangle2D;
@@ -72,6 +73,14 @@ final class DrawerOverlay extends Overlay
     }
 
     @Override
+    public Rectangle getParentBounds()
+    {
+        if (config.autoFitDrawer()) return null;
+        Rectangle bounds = getBounds();
+        return ViewportPlacement.rigidParent(client.getRealDimensions(), getPreferredLocation(), bounds.width, bounds.height);
+    }
+
+    @Override
     public Dimension render(Graphics2D graphics)
     {
         final LayoutSpec layout = LayoutSpec.forRoot(client.getTopLevelInterfaceId());
@@ -88,6 +97,8 @@ final class DrawerOverlay extends Overlay
 
         final Map<Integer, Rectangle2D> buttonBounds = new LinkedHashMap<>();
         applyQualityHints(graphics);
+        final Dimension canvas = client.getRealDimensions();
+        if (canvas != null) graphics.clipRect(-getBounds().x, -getBounds().y, canvas.width, canvas.height);
 
         final int cell = DockMetrics.buttonCellSize(config);
         final double buttonSize = DockMetrics.buttonSizeExact(config);
@@ -165,7 +176,7 @@ final class DrawerOverlay extends Overlay
         // Paint the handle last so its click target matches the visible top layer.
         drawHandle(graphics, localHandle, radius);
         renderedThisFrame = true;
-        hitRegions = new TabHitRegions(null, handleBounds, buttonBounds);
+        hitRegions = new TabHitRegions(null, handleBounds, buttonBounds, canvas);
         return new Dimension(Math.max(1, totalWidth), Math.max(1, totalHeight));
     }
 
@@ -235,6 +246,14 @@ final class DrawerOverlay extends Overlay
         return new Point(preferred.x + offset.x, preferred.y + offset.y);
     }
 
+    Point intendedHandleLocation()
+    {
+        Point preferred = getPreferredLocation();
+        if (preferred == null) return getHandleLocation();
+        Point offset = geometry(TabLayout.drawerOrder(config).size()).handleOffset();
+        return new Point(preferred.x + offset.x, preferred.y + offset.y);
+    }
+
     Point topLeftForHandle(Point handleLocation)
     {
         final List<Integer> drawerTabs = TabLayout.drawerOrder(config);
@@ -250,7 +269,7 @@ final class DrawerOverlay extends Overlay
     private DrawerGeometry geometry(int count)
     {
         return new DrawerGeometry(effectiveDirection, count, DockMetrics.buttonCellSize(config),
-            DockMetrics.gap(config), client.getRealDimensions());
+            DockMetrics.gap(config), client.getRealDimensions(), config.autoFitDrawer(), config.drawerTabsPerLine());
     }
 
     void onMouseMoved(int x, int y)

@@ -47,6 +47,12 @@ public interface CustomGameTabsConfig extends Config
         return 1;
     }
 
+    @ConfigItem(keyName = "dockGrowth", name = "Dock Growth", description = "", hidden = true)
+    default DockGrowth dockGrowth()
+    {
+        return DockGrowth.RIGHT_DOWN;
+    }
+
     @ConfigItem(keyName = "showCombat", name = "Combat", description = "", hidden = true)
     default boolean showCombat() { return true; }
 
@@ -124,6 +130,19 @@ public interface CustomGameTabsConfig extends Config
     {
         return false;
     }
+
+    @ConfigItem(keyName = "layoutLocked", name = "Lock layout", description = "Prevent accidental overlay movement", hidden = true)
+    default boolean layoutLocked() { return false; }
+
+    @ConfigItem(keyName = "autoWrapDock", name = "Auto-wrap dock", description = "Opt in to changing the number of columns to fit the viewport. Off preserves your exact arrangement.", section = BEHAVIOR_SECTION, position = 20)
+    default boolean autoWrapDock() { return false; }
+
+    @ConfigItem(keyName = "autoFitDrawer", name = "Auto-fit drawer", description = "Opt in to automatic wrapping and direction fallback near screen edges.", section = BEHAVIOR_SECTION, position = 21)
+    default boolean autoFitDrawer() { return false; }
+
+    @Range(min = 0, max = 14)
+    @ConfigItem(keyName = "drawerTabsPerLine", name = "Drawer tabs per line", description = "0 means a single line; 1–14 sets an explicit wrap length. Automatic fit only overrides this when enabled.", section = BEHAVIOR_SECTION, position = 22)
+    default int drawerTabsPerLine() { return 0; }
 
     @Units(Units.PERCENT)
     @Range(min = 25, max = 200)

@@ -1,0 +1,1027 @@
+diff -ruN a/src/main/java/com/freddy/customgametabs/ActivityLayoutSnapshot.java src/main/java/com/freddy/customgametabs/ActivityLayoutSnapshot.java
+--- a/src/main/java/com/freddy/customgametabs/ActivityLayoutSnapshot.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/ActivityLayoutSnapshot.java	2026-12-13 11:39:38.026647321 +0000
+@@ -441,8 +441,8 @@
+     /**
+      * Resize each movable Freeform component as a rigid object. A sticky group
+      * is one component; every non-grouped tab is its own component. Components
+-     * on the left half preserve their left-edge gap, components on the right
+-     * half preserve their right-edge gap. The same rule applies vertically.
++     * near the left or right edge preserve their edge gap; components near the
++     * center preserve their center offset. The same rule applies vertically.
+      *
+      * This deliberately does not scale coordinates or clamp each tab
+      * independently. Independent clamping is what makes a right-edge cluster
+@@ -522,29 +522,10 @@
+ 
+         final int componentWidth = Math.max(elementSize, maxX - minX);
+         final int componentHeight = Math.max(elementSize, maxY - minY);
+-        final double centerX = minX + componentWidth / 2.0;
+-        final double centerY = minY + componentHeight / 2.0;
+-
+-        final boolean anchorRight = centerX >= canvasWidth / 2.0;
+-        final boolean anchorBottom = centerY >= canvasHeight / 2.0;
+-
+-        final int desiredMinX = anchorRight
+-            ? newCanvasWidth - (canvasWidth - maxX) - componentWidth
+-            : minX;
+-        final int desiredMinY = anchorBottom
+-            ? newCanvasHeight - (canvasHeight - maxY) - componentHeight
+-            : minY;
+-
+-        final int anchoredMinX = fitRigidAxis(
+-            desiredMinX,
+-            componentWidth,
+-            newCanvasWidth
+-        );
+-        final int anchoredMinY = fitRigidAxis(
+-            desiredMinY,
+-            componentHeight,
+-            newCanvasHeight
+-        );
++        final int anchoredMinX = ViewportPlacement.resolveAxis(minX, componentWidth, canvasWidth, newCanvasWidth,
++            ViewportPlacement.inferAnchor(minX, componentWidth, canvasWidth));
++        final int anchoredMinY = ViewportPlacement.resolveAxis(minY, componentHeight, canvasHeight, newCanvasHeight,
++            ViewportPlacement.inferAnchor(minY, componentHeight, canvasHeight));
+ 
+         final int dx = anchoredMinX - minX;
+         final int dy = anchoredMinY - minY;
+@@ -567,31 +548,18 @@
+         int elementSize
+     )
+     {
+-        final boolean anchorRight = point.x + elementSize / 2.0 >= oldCanvasWidth / 2.0;
+-        final boolean anchorBottom = point.y + elementSize / 2.0 >= oldCanvasHeight / 2.0;
+-
+-        final int desiredX = anchorRight
+-            ? newCanvasWidth - (oldCanvasWidth - (point.x + elementSize)) - elementSize
+-            : point.x;
+-        final int desiredY = anchorBottom
+-            ? newCanvasHeight - (oldCanvasHeight - (point.y + elementSize)) - elementSize
+-            : point.y;
+-
+         return new Point(
+-            fitRigidAxis(desiredX, elementSize, newCanvasWidth),
+-            fitRigidAxis(desiredY, elementSize, newCanvasHeight)
+-        );
++            ViewportPlacement.resolveAxis(point.x, elementSize, oldCanvasWidth, newCanvasWidth,
++                ViewportPlacement.inferAnchor(point.x, elementSize, oldCanvasWidth)),
++            ViewportPlacement.resolveAxis(point.y, elementSize, oldCanvasHeight, newCanvasHeight,
++                ViewportPlacement.inferAnchor(point.y, elementSize, oldCanvasHeight)));
+     }
+ 
+-    private static int fitRigidAxis(int desiredMin, int span, int canvasSpan)
++    Map<Integer, Point> intendedLocations()
+     {
+-        if (span > canvasSpan)
+-        {
+-            /* The component cannot entirely fit. Keep its internal geometry
+-             * intact instead of collapsing its children onto one edge. */
+-            return 0;
+-        }
+-        return clamp(desiredMin, 0, canvasSpan - span);
++        Map<Integer, Point> copy = new LinkedHashMap<>();
++        locations.forEach((tab, point) -> copy.put(tab, new Point(point)));
++        return copy;
+     }
+ 
+     private static List<Integer> sanitizeOrder(List<Integer> input)
+diff -ruN a/src/main/java/com/freddy/customgametabs/ActivityLayoutStore.java src/main/java/com/freddy/customgametabs/ActivityLayoutStore.java
+--- a/src/main/java/com/freddy/customgametabs/ActivityLayoutStore.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/ActivityLayoutStore.java	2026-12-13 11:43:43.912030969 +0000
+@@ -112,6 +112,12 @@
+         }
+     }
+ 
++    static boolean isSnapshotKey(String key)
++    {
++        return WORKING_KEY.equals(key) || RECOVERY_KEY.equals(key)
++            || (key != null && key.startsWith(PRESET_PREFIX));
++    }
++
+     static boolean isNameKey(String key)
+     {
+         return key != null && key.startsWith(NAME_PREFIX);
+diff -ruN a/src/main/java/com/freddy/customgametabs/CustomGameTabOverlay.java src/main/java/com/freddy/customgametabs/CustomGameTabOverlay.java
+--- a/src/main/java/com/freddy/customgametabs/CustomGameTabOverlay.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/CustomGameTabOverlay.java	2026-12-13 11:41:12.933078801 +0000
+@@ -65,6 +65,13 @@
+     }
+ 
+     @Override
++    public Rectangle getParentBounds()
++    {
++        int cell = DockMetrics.buttonCellSize(config);
++        return ViewportPlacement.rigidParent(client.getRealDimensions(), getPreferredLocation(), cell, cell);
++    }
++
++    @Override
+     public Dimension render(Graphics2D graphics)
+     {
+         final LayoutSpec layout = LayoutSpec.forRoot(
+@@ -83,6 +90,8 @@
+         }
+ 
+         applyQualityHints(graphics);
++        final Dimension canvas = client.getRealDimensions();
++        if (canvas != null) graphics.clipRect(-getBounds().x, -getBounds().y, canvas.width, canvas.height);
+ 
+         final double size =
+             DockMetrics.buttonSizeExact(config);
+@@ -143,7 +152,7 @@
+ 
+         renderedThisFrame = true;
+         hitRegions = new TabHitRegions(null, null, Collections.singletonMap(
+-            tabIndex, new Rectangle(getBounds().x, getBounds().y, cellSize, cellSize)));
++            tabIndex, new Rectangle(getBounds().x, getBounds().y, cellSize, cellSize)), canvas);
+         return new Dimension(cellSize, cellSize);
+     }
+ 
+diff -ruN a/src/main/java/com/freddy/customgametabs/CustomGameTabsConfig.java src/main/java/com/freddy/customgametabs/CustomGameTabsConfig.java
+--- a/src/main/java/com/freddy/customgametabs/CustomGameTabsConfig.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/CustomGameTabsConfig.java	2026-12-13 11:38:30.954304122 +0000
+@@ -131,6 +131,16 @@
+         return false;
+     }
+ 
++    @ConfigItem(keyName = "autoWrapDock", name = "Auto-wrap dock", description = "Opt in to changing the number of columns to fit the viewport. Off preserves your exact arrangement.", section = BEHAVIOR_SECTION, position = 20)
++    default boolean autoWrapDock() { return false; }
++
++    @ConfigItem(keyName = "autoFitDrawer", name = "Auto-fit drawer", description = "Opt in to automatic wrapping and direction fallback near screen edges.", section = BEHAVIOR_SECTION, position = 21)
++    default boolean autoFitDrawer() { return false; }
++
++    @Range(min = 0, max = 14)
++    @ConfigItem(keyName = "drawerTabsPerLine", name = "Drawer tabs per line", description = "0 means a single line; 1–14 sets an explicit wrap length. Automatic fit only overrides this when enabled.", section = BEHAVIOR_SECTION, position = 22)
++    default int drawerTabsPerLine() { return 0; }
++
+     @Units(Units.PERCENT)
+     @Range(min = 25, max = 200)
+     @ConfigItem(
+diff -ruN a/src/main/java/com/freddy/customgametabs/CustomGameTabsOverlay.java src/main/java/com/freddy/customgametabs/CustomGameTabsOverlay.java
+--- a/src/main/java/com/freddy/customgametabs/CustomGameTabsOverlay.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/CustomGameTabsOverlay.java	2026-12-13 11:41:12.932644895 +0000
+@@ -32,6 +32,7 @@
+     private final NativeTabController nativeTabController;
+     private volatile TabHitRegions hitRegions = TabHitRegions.EMPTY;
+     private boolean renderedThisFrame;
++    private DockGeometry cachedGeometry;
+ 
+     private volatile int hoveredTab = -1;
+ 
+@@ -90,28 +91,12 @@
+         final Map<Integer, Rectangle2D> buttonBounds = new LinkedHashMap<>();
+         applyQualityHints(graphics);
+ 
+-        final double buttonSize =
+-            DockMetrics.buttonSizeExact(config);
+-        final int gap = DockMetrics.gap(config);
+-        final double padding =
+-            DockMetrics.framePaddingExact(config);
+-        final double radius =
+-            DockMetrics.cornerRadiusExact(config);
++        final double radius = DockMetrics.cornerRadiusExact(config);
+         final Dimension canvas = client.getRealDimensions();
+-        final int columns = DockMetrics.columns(config, order.size(), canvas.width, canvas.height);
+-        final int rows =
+-            (order.size() + columns - 1) / columns;
+-        final DockGrowth growth = DockGrowth.orDefault(config.dockGrowth());
+-        final double railWidth =
+-            columns * buttonSize
+-                + Math.max(0, columns - 1) * gap;
+-        final double railHeight =
+-            rows * buttonSize
+-                + Math.max(0, rows - 1) * gap;
+-        final double totalWidth =
+-            railWidth + padding * 2.0;
+-        final double totalHeight =
+-            railHeight + padding * 2.0;
++        graphics.clipRect(-getBounds().x, -getBounds().y, canvas.width, canvas.height);
++        final DockGeometry geometry = geometry(order.size(), canvas);
++        final double totalWidth = geometry.width;
++        final double totalHeight = geometry.height;
+ 
+         drawFrame(
+             graphics,
+@@ -123,25 +108,12 @@
+         for (int position = 0; position < order.size(); position++)
+         {
+             final int tabIndex = order.get(position);
+-            final int row = growth.row(position, columns, rows);
+-            final int column = growth.column(position, columns);
+-            final double x =
+-                padding + column * (buttonSize + gap);
+-            final double y =
+-                padding + row * (buttonSize + gap);
+-            final Rectangle2D.Double localBounds =
+-                new Rectangle2D.Double(
+-                    x,
+-                    y,
+-                    buttonSize,
+-                    buttonSize
+-                );
+-
++            final Rectangle2D.Double localBounds = geometry.cell(position);
+             buttonBounds.put(tabIndex, new Rectangle2D.Double(
+-                getBounds().x + x,
+-                getBounds().y + y,
+-                buttonSize,
+-                buttonSize
++                getBounds().x + localBounds.x,
++                getBounds().y + localBounds.y,
++                localBounds.width,
++                localBounds.height
+             ));
+ 
+             final boolean selected =
+@@ -170,11 +142,8 @@
+         hitRegions = new TabHitRegions(
+             config.frameOpacity() > 0 ? new Rectangle2D.Double(
+                 getBounds().x, getBounds().y, totalWidth, totalHeight) : null,
+-            null, buttonBounds);
+-        return new Dimension(
+-            Math.max(1, (int) Math.ceil(totalWidth)),
+-            Math.max(1, (int) Math.ceil(totalHeight))
+-        );
++            null, buttonBounds, canvas);
++        return geometry.size();
+     }
+ 
+     void onMouseMoved(int x, int y)
+@@ -211,21 +180,9 @@
+             return result;
+         }
+ 
+-        final double buttonSize = DockMetrics.buttonSizeExact(config);
+-        final int gap = DockMetrics.gap(config);
+-        final double padding = DockMetrics.framePaddingExact(config);
+         final Dimension canvas = client.getRealDimensions();
+-        final int columns = DockMetrics.columns(config, order.size(), canvas.width, canvas.height);
+-        final int rows = (order.size() + columns - 1) / columns;
+-        final DockGrowth growth = DockGrowth.orDefault(config.dockGrowth());
+-        final int projectedWidth = Math.max(
+-            1,
+-            (int) Math.ceil(
+-                columns * buttonSize
+-                    + Math.max(0, columns - 1) * gap
+-                    + padding * 2.0
+-            )
+-        );
++        final DockGeometry geometry = geometry(order.size(), canvas);
++        final int projectedWidth = geometry.size().width;
+ 
+         final java.awt.Rectangle bounds = getBounds();
+         final Point preferred = getPreferredLocation();
+@@ -254,27 +211,37 @@
+         for (int position = 0; position < order.size(); position++)
+         {
+             final int tabIndex = order.get(position);
+-            final int row = growth.row(position, columns, rows);
+-            final int column = growth.column(position, columns);
+-            result.put(
+-                tabIndex,
+-                new Point(
+-                    (int) Math.round(
+-                        originX + padding + column * (buttonSize + gap)
+-                    ),
+-                    (int) Math.round(
+-                        originY + padding + row * (buttonSize + gap)
+-                    )
+-                )
+-            );
++            final Rectangle2D.Double cell = geometry.cell(position);
++            result.put(tabIndex, new Point((int) Math.round(originX + cell.x),
++                (int) Math.round(originY + cell.y)));
+         }
+ 
+         return result;
+     }
+ 
++    private DockGeometry geometry(int count, Dimension canvas)
++    {
++        final double size = DockMetrics.buttonSizeExact(config);
++        final int gap = DockMetrics.gap(config);
++        final double padding = DockMetrics.framePaddingExact(config);
++        final int columns = DockMetrics.columns(config, count, canvas.width, canvas.height);
++        final DockGrowth growth = config.dockGrowth();
++        if (cachedGeometry == null || !cachedGeometry.matches(count, columns, size, gap, padding, growth))
++        {
++            cachedGeometry = new DockGeometry(count, columns, size, gap, padding, growth);
++        }
++        return cachedGeometry;
++    }
++
+     void configurationChanged()
+     {
+         hoveredTab = -1;
++        final Dimension canvas = client.getRealDimensions();
++        if (canvas != null && canvas.width > 0 && canvas.height > 0)
++        {
++            int count = TabLayout.mainOrder(config).size();
++            getBounds().setSize(count == 0 ? new Dimension() : geometry(count, canvas).size());
++        }
+         revalidate();
+     }
+ 
+diff -ruN a/src/main/java/com/freddy/customgametabs/CustomGameTabsPlugin.java src/main/java/com/freddy/customgametabs/CustomGameTabsPlugin.java
+--- a/src/main/java/com/freddy/customgametabs/CustomGameTabsPlugin.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/CustomGameTabsPlugin.java	2026-12-13 11:43:43.913202562 +0000
+@@ -664,7 +664,7 @@
+         }
+ 
+         final String key = event.getKey();
+-        if (ActivityLayoutStore.isNameKey(key))
++        if (ActivityLayoutStore.isNameKey(key) || ActivityLayoutStore.isSnapshotKey(key))
+         {
+             refreshLayoutsPanel();
+             return;
+@@ -757,7 +757,7 @@
+             final Point handle = resolveDrawerHandle(working);
+             if (handle != null)
+             {
+-                repositionFreeformDrawer(handle);
++                repositionFreeformDrawerPreview(handle);
+             }
+         }
+         else
+@@ -792,7 +792,7 @@
+                 final Point location = forcedLocations == null ? null : forcedLocations.get(tabIndex);
+                 if (location != null)
+                 {
+-                    placeOverlay(overlay, location);
++                    placeResolvedOverlay(overlay, location);
+                 }
+             }
+             stickyGroups = stickyGroups.retain(TabLayout.mainOrder(config));
+@@ -1102,7 +1102,7 @@
+                 final Point handle = clampHandle(new Point(drawerStart.x + dx, drawerStart.y + dy));
+                 repositionFreeformDrawer(handle);
+                 log.debug("[CGT 2.2.2] finish drawer drag handle={}", handle);
+-                saveWorkingSnapshot();
++                saveWorkingSnapshot(false);
+             }
+             return;
+         }
+@@ -1176,7 +1176,7 @@
+             delta,
+             stickyGroups.asLists()
+         );
+-        saveWorkingSnapshot();
++        saveWorkingSnapshot(false);
+     }
+ 
+     private void canonicalizeOverlayForDrag(CustomGameTabOverlay overlay, Point location)
+@@ -1322,13 +1322,13 @@
+ 
+     private void setDrawerExpanded(boolean expanded, boolean save)
+     {
+-        final Point anchor = drawerOverlay.getHandleLocation();
++        final Point anchor = drawerOverlay.intendedHandleLocation();
+         drawerExpanded = expanded;
+         drawerOverlay.setExpanded(expanded);
+ 
+         if (config.layoutMode() == TabLayoutMode.FREEFORM)
+         {
+-            repositionFreeformDrawer(
++            repositionFreeformDrawerPreview(
+                 anchor == null ? defaultFreeformDrawerHandle(currentFreeformLocations()) : anchor
+             );
+         }
+@@ -1412,7 +1412,7 @@
+             ? defaultFreeformDrawerHandle(currentFreeformLocations()) : handle;
+         return DrawerPlacement.choose(config.drawerDirection(), anchor, dock,
+             TabLayout.drawerOrder(config).size(), DockMetrics.buttonCellSize(config),
+-            DockMetrics.gap(config), client.getRealDimensions());
++            DockMetrics.gap(config), client.getRealDimensions(), config.autoFitDrawer(), config.drawerTabsPerLine());
+     }
+ 
+     private void placeDrawerHandle(Point handle, boolean persist)
+@@ -1425,6 +1425,13 @@
+             clamp(topLeft.y, 0, Math.max(0, canvas.height - content.height))
+         );
+ 
++        if (!config.autoFitDrawer())
++        {
++            // A user-selected handle is the anchor. Never move it to accommodate expansion.
++            clampedTopLeft.setLocation(topLeft);
++        }
++
++        drawerOverlay.getBounds().setSize(content);
+         if (persist)
+         {
+             overlayManager.resetOverlay(drawerOverlay);
+@@ -1813,7 +1820,7 @@
+             }
+             saveRecoverySnapshot();
+             applyLocations(buildWorkingGrid());
+-            saveWorkingSnapshot();
++            saveWorkingSnapshot(false);
+             showLayoutsStatus("Working layout reset");
+             refreshLayoutsPanel();
+         });
+@@ -1847,6 +1854,7 @@
+             ? resolveDrawerHandle(snapshot)
+             : null;
+         rebuildOverlays(locations, handle);
++        activityLayoutStore.saveWorking(snapshot);
+     }
+ 
+     private void applyActivitySettings(ActivityLayoutSnapshot snapshot)
+@@ -1912,7 +1920,19 @@
+ 
+     private ActivityLayoutSnapshot captureCurrentActivity()
+     {
++        return captureCurrentActivity(true);
++    }
++
++    private ActivityLayoutSnapshot captureCurrentActivity(boolean preservePlacement)
++    {
+         final Dimension dimensions = client.getRealDimensions();
++        final ActivityLayoutSnapshot prior = preservePlacement ? activityLayoutStore.loadWorking() : null;
++        final Map<Integer, Point> liveLocations = currentFreeformLocations();
++        final Map<Integer, Point> intended = prior == null ? null : prior.intendedLocations();
++        final boolean reusePlacement = prior != null
++            && config.layoutMode() == TabLayoutMode.FREEFORM
++            && prior.getLayoutMode() == TabLayoutMode.FREEFORM
++            && intended.keySet().equals(liveLocations.keySet());
+         final TabState[] states = new TabState[LayoutSpec.TABS.length];
+         for (int tab = 0; tab < states.length; tab++)
+         {
+@@ -1920,8 +1940,8 @@
+         }
+ 
+         return new ActivityLayoutSnapshot(
+-            dimensions.width,
+-            dimensions.height,
++            reusePlacement ? prior.getCanvasWidth() : dimensions.width,
++            reusePlacement ? prior.getCanvasHeight() : dimensions.height,
+             config.layoutMode(),
+             config.buttonsPerRow(),
+             TabLayout.fullOrder(config),
+@@ -1930,10 +1950,10 @@
+             config.drawerDirection(),
+             config.drawerCloseAfterSelection(),
+             drawerExpanded,
+-            drawerOverlay.getHandleLocation(),
++            reusePlacement ? prior.getDrawerHandle() : drawerOverlay.intendedHandleLocation(),
+             config.stickTogether(),
+             stickyGroups,
+-            currentFreeformLocations(),
++            reusePlacement ? intended : liveLocations,
+             new ActivityLayoutSnapshot.Appearance(
+                 config.buttonScale(),
+                 config.gap(),
+@@ -1962,7 +1982,12 @@
+ 
+     private void saveWorkingSnapshot()
+     {
+-        final ActivityLayoutSnapshot snapshot = captureCurrentActivity();
++        saveWorkingSnapshot(true);
++    }
++
++    private void saveWorkingSnapshot(boolean preservePlacement)
++    {
++        final ActivityLayoutSnapshot snapshot = captureCurrentActivity(preservePlacement);
+         if (snapshot != null)
+         {
+             activityLayoutStore.saveWorking(snapshot);
+@@ -1977,8 +2002,9 @@
+             cancelViewportDrag();
+         }
+         final Dimension dimensions = client.getRealDimensions();
+-        final int width = Math.max(1, dimensions.width);
+-        final int height = Math.max(1, dimensions.height);
++        if (dimensions == null || dimensions.width <= 0 || dimensions.height <= 0) return;
++        final int width = dimensions.width;
++        final int height = dimensions.height;
+ 
+         if (lastCanvasWidth <= 0 || lastCanvasHeight <= 0)
+         {
+@@ -2006,11 +2032,15 @@
+         lastCanvasWidth = width;
+         lastCanvasHeight = height;
+ 
+-        if (client.getGameState() != GameState.LOGGED_IN
+-            || config.layoutMode() != TabLayoutMode.FREEFORM)
++        if (client.getGameState() != GameState.LOGGED_IN)
+         {
+             return;
+         }
++        if (config.layoutMode() == TabLayoutMode.DOCKED)
++        {
++            dockOverlay.configurationChanged();
++            return; // RuneLite retains native dock anchoring and dragging.
++        }
+ 
+         final ActivityLayoutSnapshot working = activityLayoutStore.loadWorking();
+         if (working == null)
+@@ -2030,7 +2060,7 @@
+             final Point handle = resolveDrawerHandle(working);
+             if (handle != null)
+             {
+-                repositionFreeformDrawer(handle);
++                repositionFreeformDrawerPreview(handle);
+             }
+         }
+ 
+@@ -2105,11 +2135,24 @@
+                  * components. Never clamp each tab independently here: that
+                  * is precisely what collapses a right-edge sticky group into
+                  * a stack when the canvas narrows. */
+-                placeOverlay(overlay, location);
++                placeResolvedOverlay(overlay, location);
+             }
+         }
+     }
+ 
++    private void placeResolvedOverlay(CustomGameTabOverlay overlay, Point location)
++    {
++        // CGT-owned, non-movable overlays have an absolute native origin established at creation/drag.
++        // RuneLite's origin setters are package-private; never use reflection to access them.
++        overlay.setPreferredPosition(null);
++        overlay.setPreferredLocation(new Point(location));
++        overlay.getBounds().setLocation(location);
++        int cell = DockMetrics.buttonCellSize(config);
++        overlay.getBounds().setSize(cell, cell);
++        overlay.invalidateHitRegions();
++        overlay.revalidate();
++    }
++
+     private void placeOverlay(CustomGameTabOverlay overlay, Point location)
+     {
+         overlayManager.resetOverlay(overlay);
+@@ -2137,13 +2180,13 @@
+         for (CustomGameTabOverlay overlay : looseOverlays)
+         {
+             final Rectangle bounds = overlay.getBounds();
+-            if (bounds != null && !bounds.isEmpty())
++            if (overlay.getPreferredLocation() != null)
+             {
+-                current.put(overlay.getTabIndex(), bounds.getLocation());
++                current.put(overlay.getTabIndex(), new Point(overlay.getPreferredLocation()));
+             }
+-            else if (overlay.getPreferredLocation() != null)
++            else if (bounds != null && !bounds.isEmpty())
+             {
+-                current.put(overlay.getTabIndex(), new Point(overlay.getPreferredLocation()));
++                current.put(overlay.getTabIndex(), bounds.getLocation());
+             }
+         }
+         return current;
+diff -ruN a/src/main/java/com/freddy/customgametabs/DockGeometry.java src/main/java/com/freddy/customgametabs/DockGeometry.java
+--- a/src/main/java/com/freddy/customgametabs/DockGeometry.java	1970-01-01 00:00:00.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/DockGeometry.java	2026-12-13 11:39:38.026840738 +0000
+@@ -0,0 +1,42 @@
++package com.freddy.customgametabs;
++
++import java.awt.Dimension;
++import java.awt.geom.Rectangle2D;
++
++/** Immutable local geometry: user layout and the viewport are deliberately independent. */
++final class DockGeometry
++{
++    final int count, columns, rows, gap;
++    final double buttonSize, padding, width, height;
++    final DockGrowth growth;
++
++    DockGeometry(int count, int columns, double buttonSize, int gap, double padding, DockGrowth growth)
++    {
++        this.count = Math.max(0, count);
++        this.columns = Math.max(1, Math.min(columns, Math.max(1, count)));
++        this.rows = (this.count + this.columns - 1) / this.columns;
++        this.buttonSize = buttonSize;
++        this.gap = gap;
++        this.padding = padding;
++        this.growth = DockGrowth.orDefault(growth);
++        width = this.columns * buttonSize + Math.max(0, this.columns - 1) * gap + padding * 2;
++        height = rows * buttonSize + Math.max(0, rows - 1) * gap + padding * 2;
++    }
++
++    Rectangle2D.Double cell(int i)
++    {
++        return new Rectangle2D.Double(padding + growth.column(i, columns) * (buttonSize + gap),
++            padding + growth.row(i, columns, rows) * (buttonSize + gap), buttonSize, buttonSize);
++    }
++
++    Dimension size()
++    {
++        return new Dimension(Math.max(1, (int) Math.ceil(width)), Math.max(1, (int) Math.ceil(height)));
++    }
++
++    boolean matches(int count, int columns, double buttonSize, int gap, double padding, DockGrowth growth)
++    {
++        return this.count == count && this.columns == columns && this.buttonSize == buttonSize
++            && this.gap == gap && this.padding == padding && this.growth == DockGrowth.orDefault(growth);
++    }
++}
+diff -ruN a/src/main/java/com/freddy/customgametabs/DockMetrics.java src/main/java/com/freddy/customgametabs/DockMetrics.java
+--- a/src/main/java/com/freddy/customgametabs/DockMetrics.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/DockMetrics.java	2026-12-13 11:38:30.954940088 +0000
+@@ -33,12 +33,16 @@
+         {
+             return 1;
+         }
++        final int preferred = Math.max(1, Math.min(config.buttonsPerRow(), count));
++        if (!config.autoWrapDock())
++        {
++            return preferred;
++        }
+         final double size = buttonSizeExact(config);
+         final double padding = framePaddingExact(config) * 2;
+         final int gap = gap(config);
+         final int maxRows = Math.max(1, (int) Math.floor((canvasHeight - padding + gap) / (size + gap)));
+         final int maxColumns = Math.max(1, (int) Math.floor((canvasWidth - padding + gap) / (size + gap)));
+-        final int preferred = Math.max(1, Math.min(config.buttonsPerRow(), count));
+         return Math.min(maxColumns, Math.max(preferred, (count + maxRows - 1) / maxRows));
+     }
+ 
+diff -ruN a/src/main/java/com/freddy/customgametabs/DrawerGeometry.java src/main/java/com/freddy/customgametabs/DrawerGeometry.java
+--- a/src/main/java/com/freddy/customgametabs/DrawerGeometry.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/DrawerGeometry.java	2026-12-13 11:38:30.955295777 +0000
+@@ -15,13 +15,20 @@
+ 
+     DrawerGeometry(DrawerDirection direction, int count, int cell, int gap, Dimension canvas)
+     {
++        this(direction, count, cell, gap, canvas, true, 0);
++    }
++
++    DrawerGeometry(DrawerDirection direction, int count, int cell, int gap, Dimension canvas,
++        boolean autoFit, int tabsPerLine)
++    {
+         this.direction = direction;
+         this.count = Math.max(0, count);
+         this.cell = Math.max(1, cell);
+         this.gap = Math.max(0, gap);
+         final int available = horizontal() ? canvas.width : canvas.height;
+         final int capacity = Math.max(1, (available - this.cell) / step());
+-        run = Math.min(this.count, capacity);
++        final int requested = tabsPerLine <= 0 ? this.count : Math.min(this.count, tabsPerLine);
++        run = autoFit ? Math.min(requested, capacity) : requested;
+         cross = run == 0 ? 0 : (this.count + run - 1) / run;
+     }
+ 
+diff -ruN a/src/main/java/com/freddy/customgametabs/DrawerOverlay.java src/main/java/com/freddy/customgametabs/DrawerOverlay.java
+--- a/src/main/java/com/freddy/customgametabs/DrawerOverlay.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/DrawerOverlay.java	2026-12-13 11:41:12.933503212 +0000
+@@ -5,6 +5,7 @@
+ import java.awt.Dimension;
+ import java.awt.Graphics2D;
+ import java.awt.Point;
++import java.awt.Rectangle;
+ import java.awt.Polygon;
+ import java.awt.RenderingHints;
+ import java.awt.geom.Rectangle2D;
+@@ -72,6 +73,14 @@
+     }
+ 
+     @Override
++    public Rectangle getParentBounds()
++    {
++        if (config.autoFitDrawer()) return null;
++        Rectangle bounds = getBounds();
++        return ViewportPlacement.rigidParent(client.getRealDimensions(), getPreferredLocation(), bounds.width, bounds.height);
++    }
++
++    @Override
+     public Dimension render(Graphics2D graphics)
+     {
+         final LayoutSpec layout = LayoutSpec.forRoot(client.getTopLevelInterfaceId());
+@@ -88,6 +97,8 @@
+ 
+         final Map<Integer, Rectangle2D> buttonBounds = new LinkedHashMap<>();
+         applyQualityHints(graphics);
++        final Dimension canvas = client.getRealDimensions();
++        if (canvas != null) graphics.clipRect(-getBounds().x, -getBounds().y, canvas.width, canvas.height);
+ 
+         final int cell = DockMetrics.buttonCellSize(config);
+         final double buttonSize = DockMetrics.buttonSizeExact(config);
+@@ -165,7 +176,7 @@
+         // Paint the handle last so its click target matches the visible top layer.
+         drawHandle(graphics, localHandle, radius);
+         renderedThisFrame = true;
+-        hitRegions = new TabHitRegions(null, handleBounds, buttonBounds);
++        hitRegions = new TabHitRegions(null, handleBounds, buttonBounds, canvas);
+         return new Dimension(Math.max(1, totalWidth), Math.max(1, totalHeight));
+     }
+ 
+@@ -235,6 +246,14 @@
+         return new Point(preferred.x + offset.x, preferred.y + offset.y);
+     }
+ 
++    Point intendedHandleLocation()
++    {
++        Point preferred = getPreferredLocation();
++        if (preferred == null) return getHandleLocation();
++        Point offset = geometry(TabLayout.drawerOrder(config).size()).handleOffset();
++        return new Point(preferred.x + offset.x, preferred.y + offset.y);
++    }
++
+     Point topLeftForHandle(Point handleLocation)
+     {
+         final List<Integer> drawerTabs = TabLayout.drawerOrder(config);
+@@ -250,7 +269,7 @@
+     private DrawerGeometry geometry(int count)
+     {
+         return new DrawerGeometry(effectiveDirection, count, DockMetrics.buttonCellSize(config),
+-            DockMetrics.gap(config), client.getRealDimensions());
++            DockMetrics.gap(config), client.getRealDimensions(), config.autoFitDrawer(), config.drawerTabsPerLine());
+     }
+ 
+     void onMouseMoved(int x, int y)
+diff -ruN a/src/main/java/com/freddy/customgametabs/DrawerPlacement.java src/main/java/com/freddy/customgametabs/DrawerPlacement.java
+--- a/src/main/java/com/freddy/customgametabs/DrawerPlacement.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/DrawerPlacement.java	2026-12-13 11:38:30.955599348 +0000
+@@ -21,6 +21,16 @@
+     static DrawerDirection choose(DrawerDirection requested, Point handle, Rectangle dock,
+         int count, int cell, int gap, Dimension canvas)
+     {
++        return choose(requested, handle, dock, count, cell, gap, canvas, true, 0);
++    }
++
++    static DrawerDirection choose(DrawerDirection requested, Point handle, Rectangle dock,
++        int count, int cell, int gap, Dimension canvas, boolean autoFit, int tabsPerLine)
++    {
++        if (!autoFit && requested != DrawerDirection.AUTO)
++        {
++            return requested;
++        }
+         DrawerDirection[] choices = dock != null && dock.width > dock.height
+             ? new DrawerDirection[] {DrawerDirection.UP, DrawerDirection.DOWN, DrawerDirection.LEFT, DrawerDirection.RIGHT}
+             : new DrawerDirection[] {DrawerDirection.LEFT, DrawerDirection.RIGHT, DrawerDirection.UP, DrawerDirection.DOWN};
+@@ -35,7 +45,7 @@
+         long leastMovement = Long.MAX_VALUE;
+         for (DrawerDirection direction : choices)
+         {
+-            DrawerGeometry geometry = new DrawerGeometry(direction, count, cell, gap, canvas);
++            DrawerGeometry geometry = new DrawerGeometry(direction, count, cell, gap, canvas, autoFit, tabsPerLine);
+             Point anchor = dock == null ? handle : handle(direction, dock, cell, gap);
+             Point offset = geometry.handleOffset();
+             Dimension size = geometry.size();
+diff -ruN a/src/main/java/com/freddy/customgametabs/TabHitRegions.java src/main/java/com/freddy/customgametabs/TabHitRegions.java
+--- a/src/main/java/com/freddy/customgametabs/TabHitRegions.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/TabHitRegions.java	2026-12-13 11:38:30.959394575 +0000
+@@ -1,6 +1,7 @@
+ package com.freddy.customgametabs;
+ 
+ import java.awt.Point;
++import java.awt.Dimension;
+ import java.awt.geom.Rectangle2D;
+ import java.util.LinkedHashMap;
+ import java.util.Map;
+@@ -10,12 +11,20 @@
+ {
+     static final TabHitRegions EMPTY = new TabHitRegions(null, null, new LinkedHashMap<>());
+ 
++    private final int viewportWidth, viewportHeight;
+     private final Rectangle2D surface;
+     private final Rectangle2D handle;
+     private final Map<Integer, Rectangle2D> tabs = new LinkedHashMap<>();
+ 
+     TabHitRegions(Rectangle2D surface, Rectangle2D handle, Map<Integer, ? extends Rectangle2D> tabs)
+     {
++        this(surface, handle, tabs, null);
++    }
++
++    TabHitRegions(Rectangle2D surface, Rectangle2D handle, Map<Integer, ? extends Rectangle2D> tabs, Dimension viewport)
++    {
++        viewportWidth = viewport == null ? Integer.MAX_VALUE : Math.max(0, viewport.width);
++        viewportHeight = viewport == null ? Integer.MAX_VALUE : Math.max(0, viewport.height);
+         this.surface = copy(surface);
+         this.handle = copy(handle);
+         tabs.forEach((tab, bounds) -> this.tabs.put(tab, copy(bounds)));
+@@ -23,6 +32,7 @@
+ 
+     int tabAt(int x, int y)
+     {
++        if (!insideViewport(x, y)) return -1;
+         // Later painted buttons win during overlapping drawer animation.
+         int hit = -1;
+         for (Map.Entry<Integer, Rectangle2D> entry : tabs.entrySet())
+@@ -37,13 +47,18 @@
+ 
+     boolean handleContains(int x, int y)
+     {
+-        return handle != null && handle.contains(x, y);
++        return insideViewport(x, y) && handle != null && handle.contains(x, y);
+     }
+ 
+     boolean contains(int x, int y)
+     {
+-        return (surface != null && surface.contains(x, y))
+-            || handleContains(x, y) || tabAt(x, y) >= 0;
++        return insideViewport(x, y) && ((surface != null && surface.contains(x, y))
++            || handleContains(x, y) || tabAt(x, y) >= 0);
++    }
++
++    private boolean insideViewport(int x, int y)
++    {
++        return x >= 0 && y >= 0 && x < viewportWidth && y < viewportHeight;
+     }
+ 
+     Point handleLocation()
+diff -ruN a/src/main/java/com/freddy/customgametabs/ViewportPlacement.java src/main/java/com/freddy/customgametabs/ViewportPlacement.java
+--- a/src/main/java/com/freddy/customgametabs/ViewportPlacement.java	1970-01-01 00:00:00.000000000 +0000
++++ b/src/main/java/com/freddy/customgametabs/ViewportPlacement.java	2026-12-13 11:39:38.026759267 +0000
+@@ -0,0 +1,54 @@
++package com.freddy.customgametabs;
++
++import java.awt.Dimension;
++import java.awt.Point;
++import java.awt.Rectangle;
++
++/** Logical-canvas placement only. Never changes dimensions, wraps or writes preferences. */
++final class ViewportPlacement
++{
++    enum Anchor { START, CENTER, END }
++
++    private ViewportPlacement() { }
++
++    static Anchor inferAnchor(int origin, int extent, int viewport)
++    {
++        double center = origin + extent / 2.0;
++        if (center > viewport * 0.55) return Anchor.END;
++        if (center >= viewport * 0.45) return Anchor.CENTER;
++        return Anchor.START;
++    }
++
++    static int resolveAxis(int original, int extent, int oldViewport, int newViewport, Anchor anchor)
++    {
++        int delta = newViewport - oldViewport;
++        int desired = original + (anchor == Anchor.END ? delta : anchor == Anchor.CENTER ? newViewport / 2 - oldViewport / 2 : 0);
++        return fitAxis(desired, extent, newViewport, anchor);
++    }
++
++    static int fitAxis(int desired, int extent, int viewport, Anchor anchor)
++    {
++        int available = viewport - extent;
++        // When fitting is mathematically impossible, keep the selected edge and rigid shape.
++        return available < 0
++            ? (anchor == Anchor.END ? available : anchor == Anchor.CENTER ? available / 2 : 0)
++            : Math.max(0, Math.min(desired, available));
++    }
++
++    /** Extend native per-overlay clamp only when an intentionally rigid component cannot fit.
++     * Rendering is clipped to the actual viewport and input uses the same viewport. */
++    static Rectangle rigidParent(Dimension canvas, Point location, int width, int height)
++    {
++        if (canvas == null || location == null || canvas.width <= 0 || canvas.height <= 0)
++        {
++            return null;
++        }
++        if (location.x >= 0 && location.y >= 0 && location.x + width <= canvas.width
++            && location.y + height <= canvas.height)
++        {
++            return null;
++        }
++        return new Rectangle(0, 0, canvas.width, canvas.height).union(
++            new Rectangle(location.x, location.y, width, height));
++    }
++}
+diff -ruN a/src/test/java/com/freddy/customgametabs/LayoutTest.java src/test/java/com/freddy/customgametabs/LayoutTest.java
+--- a/src/test/java/com/freddy/customgametabs/LayoutTest.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/test/java/com/freddy/customgametabs/LayoutTest.java	2026-12-13 11:38:30.963662755 +0000
+@@ -103,12 +103,15 @@
+     @Test
+     public void dockWrapsToFitWithoutChangingTheConfiguredPreference()
+     {
+-        CustomGameTabsConfig config = new CustomGameTabsConfig() {};
++        CustomGameTabsConfig config = new CustomGameTabsConfig() {
++            @Override public boolean autoWrapDock() { return true; }
++        };
+         assertEquals(1, DockMetrics.columns(config, 14, 1000, 800));
+         assertEquals(2, DockMetrics.columns(config, 14, 765, 503));
+         assertEquals(1, config.buttonsPerRow());
+         CustomGameTabsConfig large = new CustomGameTabsConfig()
+         {
++            @Override public boolean autoWrapDock() { return true; }
+             @Override public int buttonScale() { return 200; }
+             @Override public int gap() { return 20; }
+         };
+diff -ruN a/src/test/java/com/freddy/customgametabs/LiveResizeContractTest.java src/test/java/com/freddy/customgametabs/LiveResizeContractTest.java
+--- a/src/test/java/com/freddy/customgametabs/LiveResizeContractTest.java	2026-12-13 11:22:58.000000000 +0000
++++ b/src/test/java/com/freddy/customgametabs/LiveResizeContractTest.java	2026-12-13 11:41:12.933883658 +0000
+@@ -47,13 +47,28 @@
+         final String body = source.substring(method, next);
+ 
+         assertTrue("applyLocations missing", method >= 0);
+-        assertTrue(body.contains("placeOverlay(overlay, location);"));
++        assertTrue(body.contains("placeResolvedOverlay(overlay, location);"));
+         assertTrue(
+             "resolved rigid components must not be individually clamped",
+             !body.contains("clampTabLocation(location)")
+         );
+     }
+ 
++    @Test
++    public void temporaryPlacementDoesNotWriteOverlayConfiguration() throws IOException
++    {
++        final String source = pluginSource();
++        final int start = source.indexOf("private void placeResolvedOverlay(");
++        final int end = source.indexOf("private void placeOverlay(", start);
++        final String body = source.substring(start, end);
++        assertTrue(body.contains("setPreferredLocation"));
++        assertTrue(!body.contains("saveOverlay("));
++        assertTrue(!body.contains("resetOverlay("));
++        final int resize = source.indexOf("private void handleCanvasResize()");
++        final int next = source.indexOf("private Map<Integer, Point> resolveLocations", resize);
++        assertTrue(!source.substring(resize, next).contains("saveWorkingSnapshot("));
++    }
++
+     private static String pluginSource() throws IOException
+     {
+         return Files.readString(Path.of(
+diff -ruN a/src/test/java/com/freddy/customgametabs/ViewportPlacementTest.java src/test/java/com/freddy/customgametabs/ViewportPlacementTest.java
+--- a/src/test/java/com/freddy/customgametabs/ViewportPlacementTest.java	1970-01-01 00:00:00.000000000 +0000
++++ b/src/test/java/com/freddy/customgametabs/ViewportPlacementTest.java	2026-12-13 11:42:32.112143258 +0000
+@@ -0,0 +1,92 @@
++package com.freddy.customgametabs;
++
++import java.awt.Dimension;
++import java.awt.Point;
++import java.awt.Rectangle;
++import java.util.Map;
++import org.junit.Test;
++import static org.junit.Assert.*;
++
++public class ViewportPlacementTest
++{
++    @Test public void exactOffsetsFollowThreeNativeStyleAnchors()
++    {
++        assertEquals(24, ViewportPlacement.resolveAxis(24, 42, 1200, 500, ViewportPlacement.Anchor.START));
++        assertEquals(424, ViewportPlacement.resolveAxis(1124, 42, 1200, 500, ViewportPlacement.Anchor.END));
++        assertEquals(229, ViewportPlacement.resolveAxis(579, 42, 1200, 500, ViewportPlacement.Anchor.CENTER));
++        assertEquals(ViewportPlacement.Anchor.START, ViewportPlacement.inferAnchor(24, 42, 1200));
++        assertEquals(ViewportPlacement.Anchor.CENTER, ViewportPlacement.inferAnchor(579, 42, 1200));
++        assertEquals(ViewportPlacement.Anchor.END, ViewportPlacement.inferAnchor(1124, 42, 1200));
++    }
++
++    @Test public void impossibleFitRetainsSelectedEdgeRatherThanCollapsingOrWrapping()
++    {
++        assertEquals(-50, ViewportPlacement.fitAxis(-200, 150, 100, ViewportPlacement.Anchor.END));
++        assertEquals(0, ViewportPlacement.fitAxis(-200, 150, 100, ViewportPlacement.Anchor.START));
++        assertEquals(-25, ViewportPlacement.fitAxis(-200, 150, 100, ViewportPlacement.Anchor.CENTER));
++        Rectangle parent = ViewportPlacement.rigidParent(new Dimension(100,100), new Point(-50,0),42,42);
++        assertTrue(parent.contains(new Rectangle(-50,0,42,42)));
++        assertNull(ViewportPlacement.rigidParent(new Dimension(100,100), new Point(20,20),42,42));
++    }
++
++    @Test public void offscreenPixelsAreNeverClickable()
++    {
++        TabHitRegions regions = new TabHitRegions(new Rectangle(-20,0,150,42),
++            new Rectangle(95,0,42,42), Map.of(3,new Rectangle(-20,0,42,42)), new Dimension(100,100));
++        assertEquals(3, regions.tabAt(0,10));
++        assertEquals(-1, regions.tabAt(-1,10));
++        assertTrue(regions.handleContains(99,10));
++        assertFalse(regions.handleContains(100,10));
++        assertFalse(regions.contains(100,10));
++        assertEquals(new Point(-20,0), regions.locations().get(3));
++    }
++
++    @Test public void resizingDoesNotChangeConfiguredColumnsOrExplicitDrawerRows()
++    {
++        CustomGameTabsConfig cfg = new CustomGameTabsConfig() { @Override public int buttonsPerRow() { return 7; } };
++        for (int width : new int[]{100, 250, 500, 1000})
++        for (int height : new int[]{100, 503, 900})
++        {
++            assertEquals(7, DockMetrics.columns(cfg, 14, width, height));
++            DrawerGeometry drawer = new DrawerGeometry(DrawerDirection.LEFT, 6,42,2,new Dimension(width,height),false,3);
++            assertEquals(new Dimension(174,86),drawer.size());
++            assertEquals(new Point(132,0),drawer.handleOffset());
++            assertEquals(DrawerDirection.LEFT, DrawerPlacement.choose(DrawerDirection.LEFT,
++                new Point(0,0), null,6,42,2,new Dimension(width,height),false,3));
++        }
++    }
++
++    @Test public void sharedDockGeometryKeepsEveryConfiguredCellAndGrowthDirection()
++    {
++        for (DockGrowth growth : DockGrowth.values())
++        for (int count = 1; count <= 14; count++)
++        for (int columns = 1; columns <= count; columns++)
++        {
++            DockGeometry geometry = new DockGeometry(count, columns, 42, 2, 3, growth);
++            assertTrue(geometry.matches(count, columns, 42, 2, 3, growth));
++            java.util.Set<java.awt.geom.Rectangle2D> cells = new java.util.HashSet<>();
++            for (int i = 0; i < count; i++)
++            {
++                java.awt.geom.Rectangle2D cell = geometry.cell(i);
++                assertTrue(cells.add(cell));
++                assertTrue(cell.getMinX() >= 3 && cell.getMinY() >= 3);
++                assertTrue(cell.getMaxX() <= geometry.width - 3 && cell.getMaxY() <= geometry.height - 3);
++            }
++        }
++    }
++
++    @Test public void canonicalSnapshotRestoresAfterNarrowingAndCenterStaysCentered()
++    {
++        ActivityLayoutSnapshot snapshot = ActivityLayoutSnapshot.parse("2|1200|800|FREEFORM|1|0,1,2,3,4,5,6,7,8,9,10,11,12,13|MMMMMMMMMMMMMM|true|LEFT|true|false|1124,720|true|0,1|0,1080,720;1,1124,720;2,579,379");
++        assertNotNull(snapshot);
++        String original = snapshot.encode();
++        Map<Integer,Point> smaller = snapshot.resolveLocations(500,503,42);
++        assertEquals(new Point(380,423), smaller.get(0));
++        assertEquals(new Point(424,423), smaller.get(1));
++        assertEquals(new Point(229,230), smaller.get(2));
++        Map<Integer,Point> tiny = snapshot.resolveLocations(60,503,42);
++        assertEquals(44, tiny.get(1).x-tiny.get(0).x);
++        assertEquals(snapshot.intendedLocations(), snapshot.resolveLocations(1200,800,42));
++        assertEquals(original, snapshot.encode());
++    }
++}

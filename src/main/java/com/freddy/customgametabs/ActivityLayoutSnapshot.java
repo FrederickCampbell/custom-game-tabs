@@ -10,9 +10,10 @@ import java.util.Map;
 /**
  * Complete activity-layout snapshot.
  *
+ * Version 4 adds explicit dock growth to appearance.
  * Version 3 stores the complete activity layout plus its visual appearance.
  * Version 2 stores layout/drawer/freeform/sticky state without appearance.
- * Version 1 is the old 2.1.x freeform-position-only format. Both remain
+ * Version 1 is the old 2.1.x freeform-position-only format. All remain
  * readable so existing presets migrate without being destroyed.
  */
 final class ActivityLayoutSnapshot
@@ -168,7 +169,7 @@ final class ActivityLayoutSnapshot
             return parseComplete(encoded, false);
         }
 
-        if (encoded.startsWith(VERSION + "|"))
+        if (encoded.startsWith(VERSION + "|") || encoded.startsWith("4|"))
         {
             return parseComplete(encoded, true);
         }
@@ -202,7 +203,7 @@ final class ActivityLayoutSnapshot
             final StickyGroups groups = StickyGroups.parse(p[13]);
             final Map<Integer, Point> locations = parseLocations(p[14]);
             final Appearance appearance = withAppearance ? Appearance.parse(p[15]) : null;
-            if (withAppearance && appearance == null)
+            if (withAppearance && (appearance == null || ("4".equals(p[0]) != appearance.hasDockGrowth())))
             {
                 return null;
             }
@@ -277,7 +278,7 @@ final class ActivityLayoutSnapshot
     String encode()
     {
         final StringBuilder out = new StringBuilder();
-        out.append(appearance == null ? "2" : VERSION).append('|')
+        out.append(appearance == null ? "2" : appearance.hasDockGrowth() ? "4" : VERSION).append('|')
             .append(canvasWidth).append('|')
             .append(canvasHeight).append('|')
             .append(layoutMode == null ? TabLayoutMode.DOCKED.name() : layoutMode.name()).append('|')
@@ -440,8 +441,8 @@ final class ActivityLayoutSnapshot
     /**
      * Resize each movable Freeform component as a rigid object. A sticky group
      * is one component; every non-grouped tab is its own component. Components
-     * on the left half preserve their left-edge gap, components on the right
-     * half preserve their right-edge gap. The same rule applies vertically.
+     * near the left or right edge preserve their edge gap; components near the
+     * center preserve their center offset. The same rule applies vertically.
      *
      * This deliberately does not scale coordinates or clamp each tab
      * independently. Independent clamping is what makes a right-edge cluster
@@ -521,29 +522,10 @@ final class ActivityLayoutSnapshot
 
         final int componentWidth = Math.max(elementSize, maxX - minX);
         final int componentHeight = Math.max(elementSize, maxY - minY);
-        final double centerX = minX + componentWidth / 2.0;
-        final double centerY = minY + componentHeight / 2.0;
-
-        final boolean anchorRight = centerX >= canvasWidth / 2.0;
-        final boolean anchorBottom = centerY >= canvasHeight / 2.0;
-
-        final int desiredMinX = anchorRight
-            ? newCanvasWidth - (canvasWidth - maxX) - componentWidth
-            : minX;
-        final int desiredMinY = anchorBottom
-            ? newCanvasHeight - (canvasHeight - maxY) - componentHeight
-            : minY;
-
-        final int anchoredMinX = fitRigidAxis(
-            desiredMinX,
-            componentWidth,
-            newCanvasWidth
-        );
-        final int anchoredMinY = fitRigidAxis(
-            desiredMinY,
-            componentHeight,
-            newCanvasHeight
-        );
+        final int anchoredMinX = ViewportPlacement.resolveAxis(minX, componentWidth, canvasWidth, newCanvasWidth,
+            ViewportPlacement.inferAnchor(minX, componentWidth, canvasWidth));
+        final int anchoredMinY = ViewportPlacement.resolveAxis(minY, componentHeight, canvasHeight, newCanvasHeight,
+            ViewportPlacement.inferAnchor(minY, componentHeight, canvasHeight));
 
         final int dx = anchoredMinX - minX;
         final int dy = anchoredMinY - minY;
@@ -566,31 +548,18 @@ final class ActivityLayoutSnapshot
         int elementSize
     )
     {
-        final boolean anchorRight = point.x + elementSize / 2.0 >= oldCanvasWidth / 2.0;
-        final boolean anchorBottom = point.y + elementSize / 2.0 >= oldCanvasHeight / 2.0;
-
-        final int desiredX = anchorRight
-            ? newCanvasWidth - (oldCanvasWidth - (point.x + elementSize)) - elementSize
-            : point.x;
-        final int desiredY = anchorBottom
-            ? newCanvasHeight - (oldCanvasHeight - (point.y + elementSize)) - elementSize
-            : point.y;
-
         return new Point(
-            fitRigidAxis(desiredX, elementSize, newCanvasWidth),
-            fitRigidAxis(desiredY, elementSize, newCanvasHeight)
-        );
+            ViewportPlacement.resolveAxis(point.x, elementSize, oldCanvasWidth, newCanvasWidth,
+                ViewportPlacement.inferAnchor(point.x, elementSize, oldCanvasWidth)),
+            ViewportPlacement.resolveAxis(point.y, elementSize, oldCanvasHeight, newCanvasHeight,
+                ViewportPlacement.inferAnchor(point.y, elementSize, oldCanvasHeight)));
     }
 
-    private static int fitRigidAxis(int desiredMin, int span, int canvasSpan)
+    Map<Integer, Point> intendedLocations()
     {
-        if (span > canvasSpan)
-        {
-            /* The component cannot entirely fit. Keep its internal geometry
-             * intact instead of collapsing its children onto one edge. */
-            return 0;
-        }
-        return clamp(desiredMin, 0, canvasSpan - span);
+        Map<Integer, Point> copy = new LinkedHashMap<>();
+        locations.forEach((tab, point) -> copy.put(tab, new Point(point)));
+        return copy;
     }
 
     private static List<Integer> sanitizeOrder(List<Integer> input)
@@ -830,6 +799,7 @@ final class ActivityLayoutSnapshot
         private final Color hoverColor;
         private final Color selectedColor;
         private final Color borderColor;
+        private final DockGrowth dockGrowth;
 
         Appearance(
             int buttonScale,
@@ -845,6 +815,15 @@ final class ActivityLayoutSnapshot
             Color borderColor
         )
         {
+            this(buttonScale, gap, idleOpacity, hoverOpacity, selectedOpacity, frameOpacity,
+                showTooltip, buttonColor, hoverColor, selectedColor, borderColor, null);
+        }
+
+        Appearance(int buttonScale, int gap, int idleOpacity, int hoverOpacity,
+            int selectedOpacity, int frameOpacity, boolean showTooltip, Color buttonColor,
+            Color hoverColor, Color selectedColor, Color borderColor, DockGrowth dockGrowth)
+        {
+            this.dockGrowth = dockGrowth;
             this.buttonScale = clamp(buttonScale, 25, 200);
             this.gap = clamp(gap, 0, 20);
             this.idleOpacity = clamp(idleOpacity, 0, 100);
@@ -871,7 +850,8 @@ final class ActivityLayoutSnapshot
                 other.buttonColor,
                 other.hoverColor,
                 other.selectedColor,
-                other.borderColor
+                other.borderColor,
+                other.dockGrowth
             );
         }
 
@@ -885,7 +865,7 @@ final class ActivityLayoutSnapshot
             try
             {
                 final String[] p = encoded.split(",", -1);
-                if (p.length != 11)
+                if (p.length != 11 && p.length != 12)
                 {
                     return null;
                 }
@@ -900,7 +880,8 @@ final class ActivityLayoutSnapshot
                     colorFromRgb(p[7]),
                     colorFromRgb(p[8]),
                     colorFromRgb(p[9]),
-                    colorFromRgb(p[10])
+                    colorFromRgb(p[10]),
+                    p.length == 12 ? DockGrowth.valueOf(p[11]) : null
                 );
             }
             catch (IllegalArgumentException ignored)
@@ -921,9 +902,12 @@ final class ActivityLayoutSnapshot
                 + buttonColor.getRGB() + ","
                 + hoverColor.getRGB() + ","
                 + selectedColor.getRGB() + ","
-                + borderColor.getRGB();
+                + borderColor.getRGB()
+                + (dockGrowth == null ? "" : "," + dockGrowth.name());
         }
 
+        boolean hasDockGrowth() { return dockGrowth != null; }
+        DockGrowth getDockGrowth() { return dockGrowth == null ? DockGrowth.RIGHT_DOWN : dockGrowth; }
         int getButtonScale() { return buttonScale; }
         int getGap() { return gap; }
         int getIdleOpacity() { return idleOpacity; }

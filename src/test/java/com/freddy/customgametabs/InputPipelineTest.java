@@ -127,6 +127,21 @@ public class InputPipelineTest
     }
 
     @Test
+    public void missingClickAfterCapturedPressDoesNotSwallowNextNativeClick()
+    {
+        start();
+        assertTrue(mouseManager.processMousePressed(press(420, 320)).isConsumed());
+        drain();
+        mouseManager.processMouseReleased(new MouseEvent(new Canvas(), MouseEvent.MOUSE_RELEASED,
+            0, 0, 420, 320, 1, false, MouseEvent.BUTTON1));
+        // AWT does not always emit a click event after a gesture.
+        assertFalse(mouseManager.processMousePressed(press(100, 100)).isConsumed());
+        assertFalse(mouseManager.processMouseClicked(new MouseEvent(new Canvas(), MouseEvent.MOUSE_CLICKED,
+            0, 0, 100, 100, 1, false, MouseEvent.BUTTON1)).isConsumed());
+        plugin.shutDown();
+    }
+
+    @Test
     public void queuedActionIsCancelledByShutdownAndRegionsExpireEveryFrame()
     {
         start();
@@ -209,6 +224,64 @@ public class InputPipelineTest
             org.mockito.ArgumentCaptor.forClass(ActivityLayoutSnapshot.class);
         verify(activityLayoutStore, atLeastOnce()).saveWorking(saved.capture());
         assertEquals(new java.awt.Point(140, 140), saved.getValue().resolveLocations(800, 600, 42).get(0));
+        org.mockito.ArgumentCaptor<ActivityLayoutSnapshot> undo = org.mockito.ArgumentCaptor.forClass(ActivityLayoutSnapshot.class);
+        verify(activityLayoutStore).saveRecovery(undo.capture());
+        assertEquals(new java.awt.Point(100, 100), undo.getValue().resolveLocations(800, 600, 42).get(0));
+        verify(nativeTabController, never()).activateTab(anyInt());
+        plugin.shutDown();
+    }
+
+    @Test
+    public void displayScaleChangeCancelsStickyDragWithoutCommittingPreview()
+    {
+        doReturn(TabLayoutMode.FREEFORM).when(config).layoutMode();
+        doReturn(true).when(config).stickTogether();
+        when(client.isStretchedEnabled()).thenReturn(true);
+        start();
+        org.mockito.ArgumentCaptor<net.runelite.client.ui.overlay.Overlay> added =
+            org.mockito.ArgumentCaptor.forClass(net.runelite.client.ui.overlay.Overlay.class);
+        verify(overlayManager, atLeastOnce()).add(added.capture());
+        java.util.List<CustomGameTabOverlay> tabs = new java.util.ArrayList<>();
+        java.awt.Graphics2D graphics = new java.awt.image.BufferedImage(800, 600,
+            java.awt.image.BufferedImage.TYPE_INT_ARGB).createGraphics();
+        try
+        {
+            for (net.runelite.client.ui.overlay.Overlay overlay : added.getAllValues())
+            {
+                if (overlay instanceof CustomGameTabOverlay)
+                {
+                    CustomGameTabOverlay tab = (CustomGameTabOverlay) overlay;
+                    tab.getBounds().setBounds(100 + tab.getTabIndex() * 44, 100, 42, 42);
+                    tab.render(graphics);
+                    assertFalse(tab.isMovable());
+                    tabs.add(tab);
+                }
+            }
+        }
+        finally { graphics.dispose(); }
+        mouseManager.registerMouseListener(0, new TranslateMouseListener(client));
+        int modifiers = java.awt.event.InputEvent.ALT_DOWN_MASK | java.awt.event.InputEvent.BUTTON1_DOWN_MASK;
+        assertTrue(mouseManager.processMousePressed(new MouseEvent(new Canvas(), MouseEvent.MOUSE_PRESSED,
+            0, modifiers, 165, 165, 1, false, MouseEvent.BUTTON1)).isConsumed());
+        drain();
+        assertTrue(mouseManager.processMouseDragged(new MouseEvent(new Canvas(), MouseEvent.MOUSE_DRAGGED,
+            0, modifiers, 225, 225, 0, false, MouseEvent.NOBUTTON)).isConsumed());
+        assertEquals(new java.awt.Point(100, 100), tabs.get(0).getPreferredLocation());
+        drain();
+        assertEquals(new java.awt.Point(140, 140), tabs.get(0).getPreferredLocation());
+        when(activityLayoutStore.hasWorking()).thenReturn(true);
+        clearInvocations(activityLayoutStore);
+        when(client.getStretchedDimensions()).thenReturn(new Dimension(1600, 1200));
+        // The logical dimensions did not change, only the display transform.
+        plugin.onPostClientTick(new PostClientTick());
+        assertTrue(mouseManager.processMouseReleased(new MouseEvent(new Canvas(), MouseEvent.MOUSE_RELEASED,
+            0, java.awt.event.InputEvent.ALT_DOWN_MASK, 225, 225, 1, false, MouseEvent.BUTTON1)).isConsumed());
+        drain();
+        for (CustomGameTabOverlay tab : tabs)
+        {
+            assertEquals(new java.awt.Point(100 + tab.getTabIndex() * 44, 100), tab.getPreferredLocation());
+        }
+        verify(activityLayoutStore, never()).saveWorking(any(ActivityLayoutSnapshot.class));
         verify(nativeTabController, never()).activateTab(anyInt());
         plugin.shutDown();
     }

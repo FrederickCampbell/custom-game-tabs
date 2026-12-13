@@ -17,6 +17,29 @@ import static org.junit.Assert.assertTrue;
 public class ActivityLayoutSnapshotTest
 {
     @Test
+    public void directionalAppearanceV4RoundTripsAndV3RetainsOriginalDirection()
+    {
+        final String v2 = "2|1000|800|DOCKED|4|0,1,2,3,4,5,6,7,8,9,10,11,12,13|"
+            + "MMMMMMMMMMMMMM|true|UP|false|true||false||";
+        final String v3 = "3" + v2.substring(1) + "|100,2,45,100,100,75,false,-1,-2,-3,-4";
+        final ActivityLayoutSnapshot legacy = ActivityLayoutSnapshot.parse(v3);
+        assertNotNull(legacy);
+        assertEquals(DockGrowth.RIGHT_DOWN, legacy.getAppearance().getDockGrowth());
+        assertEquals(v3, legacy.encode());
+        for (DockGrowth growth : DockGrowth.values())
+        {
+            String v4 = "4" + v3.substring(1) + "," + growth.name();
+            ActivityLayoutSnapshot current = ActivityLayoutSnapshot.parse(v4);
+            assertNotNull(current);
+            assertEquals(growth, current.getAppearance().getDockGrowth());
+            assertEquals(v4, current.encode());
+        }
+        assertNull(ActivityLayoutSnapshot.parse("4" + v3.substring(1)));
+        assertNull(ActivityLayoutSnapshot.parse(v3 + ",LEFT_UP"));
+        assertNull(ActivityLayoutSnapshot.parse("4" + v3.substring(1) + ",INVALID"));
+    }
+
+    @Test
     public void completeActivityLayoutRoundTrips()
     {
         final List<Integer> order = new ArrayList<>();

@@ -12,6 +12,48 @@ import static org.mockito.Mockito.*;
 public class OverlayHitLifecycleTest
 {
     @Test
+    public void dockLayoutLockControlsNativeMovement()
+    {
+        CustomGameTabsOverlay dock = new CustomGameTabsOverlay(loggedInClient(),
+            new CustomGameTabsConfig() {}, mock(TabIconRenderer.class), mock(NativeTabController.class));
+        dock.setLayoutLocked(true);
+        assertFalse(dock.isMovable());
+        dock.setLayoutLocked(false);
+        assertTrue(dock.isMovable());
+    }
+
+    @Test
+    public void allDockGrowthDirectionsMatchRenderedHitRegionsAndProjectedLocations()
+    {
+        for (DockGrowth growth : DockGrowth.values())
+        {
+            Client client = loggedInClient();
+            CustomGameTabsConfig config = new CustomGameTabsConfig()
+            {
+                @Override public int buttonsPerRow() { return 4; }
+                @Override public DockGrowth dockGrowth() { return growth; }
+            };
+            CustomGameTabsOverlay dock = new CustomGameTabsOverlay(client, config,
+                mock(TabIconRenderer.class), mock(NativeTabController.class));
+            dock.getBounds().setBounds(100, 100, 200, 200);
+            Graphics2D graphics = graphics();
+            try
+            {
+                dock.render(graphics);
+                java.util.Map<Integer, java.awt.Point> locations = dock.captureButtonLocations();
+                assertEquals(dock.projectButtonLocations(), locations);
+                assertEquals(14, locations.size());
+                for (java.util.Map.Entry<Integer, java.awt.Point> entry : locations.entrySet())
+                {
+                    java.awt.Point p = entry.getValue();
+                    assertEquals(entry.getKey().intValue(), dock.tabAt(p.x + 5, p.y + 5));
+                }
+            }
+            finally { graphics.dispose(); }
+        }
+    }
+
+    @Test
     public void looseTabCannotBeDraggedTwiceAndOnlyHitsItsPublishedRectangle()
     {
         Client client = loggedInClient();

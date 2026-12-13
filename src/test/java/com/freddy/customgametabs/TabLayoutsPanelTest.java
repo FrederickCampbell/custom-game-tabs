@@ -30,6 +30,8 @@ public class TabLayoutsPanelTest
         SwingUtilities.invokeAndWait(() ->
         {
             TabLayoutsPanel panel = new TabLayoutsPanel(plugin);
+            assertNull("Tab details start collapsed", find(panel, "state-0"));
+            ((javax.swing.JButton) find(panel, "show-tabs")).doClick(0);
             panel.setSize(225, panel.getPreferredSize().height);
             layout(panel);
             for (int tab = 0; tab < 14; tab++)
@@ -57,6 +59,34 @@ public class TabLayoutsPanelTest
             }
             catch (Exception e) { throw new AssertionError(e); }
         });
+    }
+
+    @Test
+    public void quickSettingsAndSharingStayAccessibleWithoutAnInspector() throws Exception
+    {
+        CustomGameTabsPlugin plugin = mock(CustomGameTabsPlugin.class);
+        when(plugin.getLayoutMode()).thenReturn(TabLayoutMode.FREEFORM);
+        when(plugin.getButtonScale()).thenReturn(100);
+        when(plugin.getButtonSpacing()).thenReturn(2);
+        when(plugin.getButtonsPerRow()).thenReturn(2);
+        when(plugin.isSnapButtons()).thenReturn(true);
+        when(plugin.isLayoutAvailable()).thenReturn(true);
+        SwingUtilities.invokeAndWait(() -> {
+            TabLayoutsPanel panel = new TabLayoutsPanel(plugin);
+            assertNull(find(panel, "Export all presets"));
+            ((javax.swing.JSpinner) find(panel, "control-Size (%)")).setValue(125);
+            ((javax.swing.JSpinner) find(panel, "control-Spacing")).setValue(5);
+            ((javax.swing.JCheckBox) find(panel, "control-Snap buttons")).doClick(0);
+            ((javax.swing.JCheckBox) find(panel, "control-Lock layout")).doClick(0);
+            ((javax.swing.JButton) find(panel, "show-manage")).doClick(0);
+            assertNotNull(find(panel, "Export all presets"));
+            assertNotNull(find(panel, "Import layout(s)"));
+            assertNull(find(panel, "control-Dock growth"));
+        });
+        verify(plugin).setButtonScale(125);
+        verify(plugin).setButtonSpacing(5);
+        verify(plugin).setSnapButtons(false);
+        verify(plugin).setLayoutLocked(true);
     }
 
     private static Component find(Component component, String name)

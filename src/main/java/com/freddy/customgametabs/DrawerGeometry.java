@@ -15,13 +15,20 @@ final class DrawerGeometry
 
     DrawerGeometry(DrawerDirection direction, int count, int cell, int gap, Dimension canvas)
     {
+        this(direction, count, cell, gap, canvas, true, 0);
+    }
+
+    DrawerGeometry(DrawerDirection direction, int count, int cell, int gap, Dimension canvas,
+        boolean autoFit, int tabsPerLine)
+    {
         this.direction = direction;
         this.count = Math.max(0, count);
         this.cell = Math.max(1, cell);
         this.gap = Math.max(0, gap);
         final int available = horizontal() ? canvas.width : canvas.height;
         final int capacity = Math.max(1, (available - this.cell) / step());
-        run = Math.min(this.count, capacity);
+        final int requested = tabsPerLine <= 0 ? this.count : Math.min(this.count, tabsPerLine);
+        run = autoFit ? Math.min(requested, capacity) : requested;
         cross = run == 0 ? 0 : (this.count + run - 1) / run;
     }
 
