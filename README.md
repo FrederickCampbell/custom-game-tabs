@@ -1,44 +1,20 @@
 # Custom Game Tabs
 
-Customize your RuneLite game tabs with freely movable buttons, sticky groups, and a collapsible drawer.
+Arrange your RuneLite game tabs wherever you like, snap them into movable groups, and tuck less-used tabs into a collapsible drawer.
 
-![Custom Game Tabs](docs/previews/rc7-tabs.png)
+## Getting started
 
-## Features
+Install **Custom Game Tabs** from the RuneLite Plugin Hub and open its sidebar. Choose **Freeform** to Alt-drag tabs into place, or **Docked** for a regular grid.
 
-- Freely position, resize, and rearrange game tabs.
-- Snap buttons together and move them as a group.
-- Hide unused tabs or organize them in a collapsible drawer.
-- Customize colors, borders, spacing, and opacity.
-- Save up to eight layouts.
-- Import, export, and duplicate layouts.
+- Enable **Snap Buttons** and **Stick Together** to move connected tabs as a group.
+- Assign tabs to **Main**, **Drawer**, or **Hidden**. Click the drawer handle to expand or collapse it.
+- Customize button size, spacing, colors and opacity. Click a slider value to type an exact number in the development version.
+- Save up to eight layouts. Use **Manage layouts** to import, export or duplicate presets in the development version.
 
-## Getting Started
+<img src="docs/previews/sidebar-illustration.webp" alt="Illustration of the Custom Game Tabs development sidebar" width="225">
 
-1. Install **Custom Game Tabs** from the RuneLite Plugin Hub.
-2. Open the plugin sidebar.
-3. Choose **Docked** or **Freeform**.
-4. Hold **Alt** and drag to arrange your buttons in Freeform mode.
-5. Enable **Snap Buttons** and **Stick Together** for grouped movement.
+*Development sidebar illustration.*
 
-Click a slider value to enter an exact number, or use Ctrl + mouse wheel to nudge it.
+The GitHub development version may include features not yet available through the Plugin Hub.
 
-![Layout settings](docs/previews/rc11-sidebar.png)
-
-## Drawers
-
-Assign less frequently used tabs to the drawer through the **Tabs** section. Click the drawer handle to expand or collapse it.
-
-Customize its expansion direction and whether it automatically closes after selecting a tab.
-
-## Sharing Layouts
-
-Use **Manage layouts** to import, export, duplicate, or back up your saved layouts.
-
-## Support
-
-Report bugs or suggest improvements through [GitHub Issues](https://github.com/FrederickCampbell/custom-game-tabs/issues).
-
-This repository may contain newer development features than the currently approved Plugin Hub release.
-
-Licensed under the BSD 2-Clause License.
+[Report a bug or request a feature](https://github.com/FrederickCampbell/custom-game-tabs/issues) · [BSD 2-Clause License](LICENSE)
