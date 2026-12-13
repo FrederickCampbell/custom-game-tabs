@@ -85,6 +85,8 @@ public class CustomGameTabsPlugin extends Plugin
     private int restoreWorkingCountdown;
     private int lastCanvasWidth = -1;
     private int lastCanvasHeight = -1;
+    private int freeformCellSize = -1;
+    private int freeformGap;
 
     private volatile boolean leftGestureCaptured;
     private volatile boolean suppressNextLeftClick;
@@ -665,6 +667,8 @@ public class CustomGameTabsPlugin extends Plugin
         }
 
         final String key = event.getKey();
+        // Render-only global preference: never revalidate, reposition or save a layout for this.
+        if ("skinAppearance".equals(key)) return;
         if ("layoutLocked".equals(key))
         {
             clientThread.invoke(() -> {
@@ -684,6 +688,13 @@ public class CustomGameTabsPlugin extends Plugin
         {
             if (!running)
             {
+                return;
+            }
+            if (config.layoutMode() == TabLayoutMode.FREEFORM
+                && ("buttonScale".equals(key) || "gap".equals(key)))
+            {
+                applyFreeformMetricChange();
+                refreshLayoutsPanel();
                 return;
             }
             final Map<Integer, Point> positions = currentFreeformLocations();
@@ -721,6 +732,52 @@ public class CustomGameTabsPlugin extends Plugin
 
             refreshLayoutsPanel();
         });
+    }
+
+    private void applyFreeformMetricChange()
+    {
+        // The config event arrives after the value has changed. Keep the last
+        // applied geometry so even coalesced size/spacing events use the old step.
+        final int newCell = DockMetrics.buttonCellSize(config);
+        final int newGap = DockMetrics.gap(config);
+        final int oldCell = freeformCellSize;
+        final int oldGap = freeformGap;
+        freeformCellSize = newCell;
+        freeformGap = newGap;
+        if (oldCell == newCell && oldGap == newGap)
+        {
+            // A percentage change can leave the integer cell unchanged. Do
+            // not replace live coordinates during an in-progress drag.
+            nativeTabPresentation.update();
+            revalidateOverlays();
+            if (!altDragGesture) saveWorkingSnapshot();
+            return;
+        }
+        cancelViewportDrag();
+
+        final ActivityLayoutSnapshot prior = activityLayoutStore.loadWorking();
+        final ActivityLayoutSnapshot captured = captureCurrentActivity();
+        final ActivityLayoutSnapshot updated = captured.reflowMetrics(oldCell, oldGap, newCell, newGap);
+        if (updated != captured && prior != null && prior.hasAppearance()
+            && prior.getLayoutMode() == TabLayoutMode.FREEFORM
+            && prior.getAppearance().getGap() == oldGap
+            && DockMetrics.buttonCellSize(prior.getAppearance().getButtonScale()) == oldCell)
+        {
+            activityLayoutStore.saveRecovery(prior);
+        }
+        nativeTabPresentation.update();
+        revalidateOverlays();
+        stickyGroups = updated.getStickyGroups();
+        applyLocations(resolveLocations(updated));
+        if (config.drawerEnabled() && !TabLayout.drawerOrder(config).isEmpty())
+        {
+            final Point handle = resolveDrawerHandle(updated);
+            repositionFreeformDrawerPreview(handle != null ? handle
+                : defaultFreeformDrawerHandle(currentFreeformLocations()));
+        }
+        // Persist the new *intended* geometry directly; the normal save path
+        // intentionally reuses old positions for non-positional settings.
+        activityLayoutStore.saveWorking(updated);
     }
 
     private static boolean requiresOverlayRebuild(String key)
@@ -788,6 +845,8 @@ public class CustomGameTabsPlugin extends Plugin
 
         if (config.layoutMode() == TabLayoutMode.FREEFORM)
         {
+            freeformCellSize = DockMetrics.buttonCellSize(config);
+            freeformGap = DockMetrics.gap(config);
             for (int tabIndex : TabLayout.mainOrder(config))
             {
                 final CustomGameTabOverlay overlay = new CustomGameTabOverlay(

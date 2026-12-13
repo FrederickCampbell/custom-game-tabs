@@ -382,6 +382,21 @@ final class ActivityLayoutSnapshot
         return appearance == null ? null : new Appearance(appearance);
     }
 
+    /** The captured snapshot has current appearance but the previous intended positions.
+     * Change spacing on canonical coordinates, never on temporarily clamped overlays. */
+    ActivityLayoutSnapshot reflowMetrics(int oldCell, int oldGap, int newCell, int newGap)
+    {
+        if (layoutMode != TabLayoutMode.FREEFORM || oldCell <= 0 || newCell <= 0
+            || (oldCell == newCell && oldGap == newGap)) return this;
+        final StickyGroups oldGroups = stickTogether
+            ? StickyGroups.detect(locations, oldCell, oldGap) : new StickyGroups();
+        final Map<Integer, Point> updated = oldGroups.reflow(locations, oldCell, oldGap,
+            newCell, newGap, canvasWidth, canvasHeight);
+        return new ActivityLayoutSnapshot(canvasWidth, canvasHeight, layoutMode, buttonsPerRow,
+            order, states, drawerEnabled, drawerDirection, drawerCloseAfterSelection, drawerExpanded,
+            drawerHandle, stickTogether, oldGroups, updated, appearance, legacyPlacementOnly);
+    }
+
     Map<Integer, Point> resolveLocations(
         int currentCanvasWidth,
         int currentCanvasHeight,

@@ -298,11 +298,14 @@ final class DrawerOverlay extends Overlay
         );
 
         final int opacity = hoveredHandle ? config.hoverOpacity() : Math.max(config.idleOpacity(), 70);
-        graphics.setColor(withOpacity(hoveredHandle ? config.hoverColor() : HANDLE_FILL, opacity));
-        graphics.fill(shape);
-        graphics.setColor(withOpacity(config.borderColor(), opacity));
-        graphics.setStroke(new BasicStroke(strokeWidth));
-        graphics.draw(shape);
+        if (!iconRenderer.drawSkin(graphics, config, -1, shape.getBounds2D(), expanded, hoveredHandle, opacity))
+        {
+            graphics.setColor(withOpacity(hoveredHandle ? config.hoverColor() : HANDLE_FILL, opacity));
+            graphics.fill(shape);
+            graphics.setColor(withOpacity(config.borderColor(), opacity));
+            graphics.setStroke(new BasicStroke(strokeWidth));
+            graphics.draw(shape);
+        }
 
         final int cx = (int) Math.round(bounds.getCenterX());
         final int cy = (int) Math.round(bounds.getCenterY());
@@ -344,11 +347,14 @@ final class DrawerOverlay extends Overlay
             radius
         );
 
-        graphics.setColor(withOpacity(fill, opacity));
-        graphics.fill(shape);
-        graphics.setColor(withOpacity(selected ? config.borderColor().brighter() : config.borderColor(), opacity));
-        graphics.setStroke(new BasicStroke(strokeWidth));
-        graphics.draw(shape);
+        if (!iconRenderer.drawSkin(graphics, config, tabIndex, shape.getBounds2D(), selected, hovered, opacity))
+        {
+            graphics.setColor(withOpacity(fill, opacity));
+            graphics.fill(shape);
+            graphics.setColor(withOpacity(selected ? config.borderColor().brighter() : config.borderColor(), opacity));
+            graphics.setStroke(new BasicStroke(strokeWidth));
+            graphics.draw(shape);
+        }
 
         final Widget iconWidget = client.getWidget(layout.getIconId(tabIndex));
         iconRenderer.draw(

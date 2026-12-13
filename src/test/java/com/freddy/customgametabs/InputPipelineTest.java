@@ -232,6 +232,55 @@ public class InputPipelineTest
     }
 
     @Test
+    public void configChangesReflowExistingStickyTabsAndPersistCanonicalPositions()
+    {
+        doReturn(TabLayoutMode.FREEFORM).when(config).layoutMode();
+        doReturn(true).when(config).stickTogether();
+        doReturn(false).when(config).drawerEnabled();
+        start();
+        org.mockito.ArgumentCaptor<net.runelite.client.ui.overlay.Overlay> added =
+            org.mockito.ArgumentCaptor.forClass(net.runelite.client.ui.overlay.Overlay.class);
+        verify(overlayManager, atLeastOnce()).add(added.capture());
+        java.util.Map<Integer, CustomGameTabOverlay> tabs = new java.util.LinkedHashMap<>();
+        for (net.runelite.client.ui.overlay.Overlay overlay : added.getAllValues())
+        {
+            if (!(overlay instanceof CustomGameTabOverlay)) continue;
+            CustomGameTabOverlay tab = (CustomGameTabOverlay) overlay;
+            int id = tab.getTabIndex();
+            java.awt.Point p = id == 0 ? new java.awt.Point(100,100)
+                : id == 1 ? new java.awt.Point(144,100)
+                : id == 2 ? new java.awt.Point(144,144)
+                : new java.awt.Point(350+((id-3)%4)*100,200+((id-3)/4)*110);
+            tab.setPreferredLocation(p);
+            tab.getBounds().setBounds(p.x,p.y,42,42);
+            tabs.put(id, tab);
+        }
+        java.util.concurrent.atomic.AtomicReference<ActivityLayoutSnapshot> persisted =
+            new java.util.concurrent.atomic.AtomicReference<>();
+        when(activityLayoutStore.loadWorking()).thenAnswer(call -> persisted.get());
+        doAnswer(call -> { persisted.set(call.getArgument(0)); return null; })
+            .when(activityLayoutStore).saveWorking(any(ActivityLayoutSnapshot.class));
+        net.runelite.client.events.ConfigChanged gapEvent = mock(net.runelite.client.events.ConfigChanged.class);
+        when(gapEvent.getGroup()).thenReturn(CustomGameTabsConfig.GROUP);
+        when(gapEvent.getKey()).thenReturn("gap");
+        doReturn(12).when(config).gap();
+        plugin.onConfigChanged(gapEvent);
+        assertEquals(new java.awt.Point(154,154),tabs.get(2).getPreferredLocation());
+        assertEquals(new java.awt.Point(154,154),persisted.get().intendedLocations().get(2));
+        net.runelite.client.events.ConfigChanged sizeEvent = mock(net.runelite.client.events.ConfigChanged.class);
+        when(sizeEvent.getGroup()).thenReturn(CustomGameTabsConfig.GROUP);
+        when(sizeEvent.getKey()).thenReturn("buttonScale");
+        doReturn(150).when(config).buttonScale();
+        plugin.onConfigChanged(sizeEvent);
+        assertEquals(new java.awt.Point(175,175),tabs.get(2).getPreferredLocation());
+        assertEquals(new java.awt.Point(175,175),persisted.get().intendedLocations().get(2));
+        assertEquals(java.util.List.of(0,1,2),StickyGroups.detect(persisted.get().intendedLocations(),63,12).membersFor(0));
+        assertEquals(150,persisted.get().getAppearance().getButtonScale());
+        assertEquals(12,persisted.get().getAppearance().getGap());
+        plugin.shutDown();
+    }
+
+    @Test
     public void displayScaleChangeCancelsStickyDragWithoutCommittingPreview()
     {
         doReturn(TabLayoutMode.FREEFORM).when(config).layoutMode();

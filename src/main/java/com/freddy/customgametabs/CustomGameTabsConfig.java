@@ -200,21 +200,31 @@ public interface CustomGameTabsConfig extends Config
     )
     default boolean showTooltip() { return false; }
 
+    @ConfigItem(keyName = "skinAppearance", name = "Button artwork",
+        description = "Auto follows available modern skin artwork with default colors; Native skin prefers game artwork; Custom colors keeps the original button appearance. Icons always follow the game.",
+        section = APPEARANCE_SECTION, position = 11)
+    default SkinAppearance skinAppearance() { return SkinAppearance.AUTO; }
+
+    Color DEFAULT_BUTTON_COLOR = new Color(49, 38, 26, 238);
+    Color DEFAULT_HOVER_COLOR = new Color(82, 62, 36, 246);
+    Color DEFAULT_SELECTED_COLOR = new Color(112, 82, 35, 250);
+    Color DEFAULT_BORDER_COLOR = new Color(151, 113, 49, 248);
+
     @Alpha
     @ConfigItem(keyName = "buttonColor", name = "Normal Color", description = "Color of inactive buttons", section = APPEARANCE_SECTION, position = 7)
-    default Color buttonColor() { return new Color(49, 38, 26, 238); }
+    default Color buttonColor() { return DEFAULT_BUTTON_COLOR; }
 
     @Alpha
     @ConfigItem(keyName = "hoverColor", name = "Hover Color", description = "Color while hovering a button", section = APPEARANCE_SECTION, position = 8)
-    default Color hoverColor() { return new Color(82, 62, 36, 246); }
+    default Color hoverColor() { return DEFAULT_HOVER_COLOR; }
 
     @Alpha
     @ConfigItem(keyName = "selectedColor", name = "Active Color", description = "Color of the button for the open panel", section = APPEARANCE_SECTION, position = 9)
-    default Color selectedColor() { return new Color(112, 82, 35, 250); }
+    default Color selectedColor() { return DEFAULT_SELECTED_COLOR; }
 
     @Alpha
     @ConfigItem(keyName = "borderColor", name = "Border Color", description = "Color of button, drawer, and dock borders", section = APPEARANCE_SECTION, position = 10)
-    default Color borderColor() { return new Color(151, 113, 49, 248); }
+    default Color borderColor() { return DEFAULT_BORDER_COLOR; }
 
     @ConfigItem(
         keyName = "snapLooseButtons",

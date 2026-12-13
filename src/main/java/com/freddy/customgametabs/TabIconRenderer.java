@@ -26,6 +26,7 @@ final class TabIconRenderer
 
     private final SpriteManager spriteManager;
     private final Client client;
+    private final TabSkinRenderer skinRenderer;
     private final Map<Integer, SpritePixels> overrideSources = new HashMap<>();
     private final Map<Integer, BufferedImage> overrideImages = new HashMap<>();
     private final Map<Integer, BufferedImage> trimmedSprites =
@@ -36,13 +37,21 @@ final class TabIconRenderer
     {
         this.spriteManager = spriteManager;
         this.client = client;
+        this.skinRenderer = new TabSkinRenderer(client, spriteManager);
     }
 
     void clear()
     {
+        skinRenderer.clear();
         trimmedSprites.clear();
         overrideSources.clear();
         overrideImages.clear();
+    }
+
+    boolean drawSkin(Graphics2D graphics, CustomGameTabsConfig config, int tabIndex,
+        Rectangle2D bounds, boolean selected, boolean hovered, int opacity)
+    {
+        return skinRenderer.paint(graphics, config, tabIndex, bounds, selected, hovered, opacity);
     }
 
     void draw(

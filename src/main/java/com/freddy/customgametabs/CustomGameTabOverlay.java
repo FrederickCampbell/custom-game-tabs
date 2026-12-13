@@ -128,18 +128,21 @@ final class CustomGameTabOverlay extends Overlay
                 radius
             );
 
-        graphics.setColor(withOpacity(fill, opacity));
-        graphics.fill(shape);
-        graphics.setColor(
-            withOpacity(
-                selected
-                    ? config.borderColor().brighter()
-                    : config.borderColor(),
-                opacity
-            )
-        );
-        graphics.setStroke(new BasicStroke(strokeWidth));
-        graphics.draw(shape);
+        if (!iconRenderer.drawSkin(graphics, config, tabIndex, shape.getBounds2D(), selected, hovered, opacity))
+        {
+            graphics.setColor(withOpacity(fill, opacity));
+            graphics.fill(shape);
+            graphics.setColor(
+                withOpacity(
+                    selected
+                        ? config.borderColor().brighter()
+                        : config.borderColor(),
+                    opacity
+                )
+            );
+            graphics.setStroke(new BasicStroke(strokeWidth));
+            graphics.draw(shape);
+        }
 
         final Widget iconWidget =
             client.getWidget(layout.getIconId(tabIndex));

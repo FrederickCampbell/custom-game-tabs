@@ -217,6 +217,90 @@ final class StickyGroups
         return out;
     }
 
+    /** Reflow only old, geometrically connected groups. Derive grid coordinates
+     * from the original adjacency edges, not from already-resized rectangles. */
+    Map<Integer, Point> reflow(Map<Integer, Point> locations, int oldCell, int oldGap,
+        int newCell, int newGap, int canvasWidth, int canvasHeight)
+    {
+        final Map<Integer, Point> result = new LinkedHashMap<>();
+        locations.forEach((tab, point) -> result.put(tab, new Point(point)));
+        final int step = Math.max(1, newCell) + Math.max(0, newGap);
+        if (oldCell == newCell && oldGap == newGap) return result;
+        for (Set<Integer> group : groups)
+        {
+            final Map<Integer, Point> grid = new LinkedHashMap<>();
+            final ArrayDeque<Integer> queue = new ArrayDeque<>();
+            final int start = group.iterator().next();
+            if (!locations.containsKey(start)) continue;
+            grid.put(start, new Point());
+            queue.add(start);
+            while (!queue.isEmpty())
+            {
+                final int tab = queue.removeFirst();
+                final Point origin = locations.get(tab);
+                final Point cell = grid.get(tab);
+                for (int next : group)
+                {
+                    final Point target = locations.get(next);
+                    if (grid.containsKey(next) || target == null
+                        || !adjacent(origin, target, oldCell, oldGap)) continue;
+                    final int dx = target.x - origin.x, dy = target.y - origin.y;
+                    final boolean horizontal = Math.abs(dx) > Math.abs(dy);
+                    grid.put(next, new Point(cell.x + (horizontal ? Integer.signum(dx) : 0),
+                        cell.y + (horizontal ? 0 : Integer.signum(dy))));
+                    queue.add(next);
+                }
+            }
+            // Do not invent relationships for invalid or ambiguous historical geometry.
+            if (grid.size() != group.size() || new LinkedHashSet<>(grid.values()).size() != grid.size()) continue;
+            // Reject inconsistent cycles rather than silently folding a group.
+            boolean consistent = true;
+            for (int a : group)
+            for (int b : group)
+            {
+                if (a == b || !adjacent(locations.get(a), locations.get(b), oldCell, oldGap)) continue;
+                final Point pa = locations.get(a), pb = locations.get(b);
+                final Point ga = grid.get(a), gb = grid.get(b);
+                final int dx = pb.x - pa.x, dy = pb.y - pa.y;
+                final boolean horizontal = Math.abs(dx) > Math.abs(dy);
+                if (gb.x - ga.x != (horizontal ? Integer.signum(dx) : 0)
+                    || gb.y - ga.y != (horizontal ? 0 : Integer.signum(dy))) consistent = false;
+            }
+            if (!consistent) continue;
+            int minX = Integer.MAX_VALUE, minY = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE, maxY = Integer.MIN_VALUE;
+            int gx0 = Integer.MAX_VALUE, gy0 = Integer.MAX_VALUE;
+            int gx1 = Integer.MIN_VALUE, gy1 = Integer.MIN_VALUE;
+            for (int tab : group)
+            {
+                final Point p = locations.get(tab), g = grid.get(tab);
+                minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+                maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+                gx0 = Math.min(gx0, g.x); gy0 = Math.min(gy0, g.y);
+                gx1 = Math.max(gx1, g.x); gy1 = Math.max(gy1, g.y);
+            }
+            final int oldWidth = maxX - minX + oldCell, oldHeight = maxY - minY + oldCell;
+            final int newWidth = (gx1 - gx0) * step + newCell, newHeight = (gy1 - gy0) * step + newCell;
+            final int x = preserveAnchor(minX, oldWidth, newWidth, canvasWidth);
+            final int y = preserveAnchor(minY, oldHeight, newHeight, canvasHeight);
+            for (int tab : group)
+            {
+                final Point g = grid.get(tab);
+                result.put(tab, new Point(x + (g.x - gx0) * step, y + (g.y - gy0) * step));
+            }
+        }
+        return result;
+    }
+
+    private static int preserveAnchor(int origin, int oldExtent, int newExtent, int viewport)
+    {
+        final ViewportPlacement.Anchor anchor = ViewportPlacement.inferAnchor(origin, oldExtent, viewport);
+        // Keep intended coordinates even if the enlarged component cannot fit.
+        // The existing viewport resolver handles temporary clipping as a unit.
+        return origin + (anchor == ViewportPlacement.Anchor.END ? oldExtent - newExtent
+            : anchor == ViewportPlacement.Anchor.CENTER ? oldExtent / 2 - newExtent / 2 : 0);
+    }
+
     private static boolean adjacent(
         Point a,
         Point b,

@@ -1,3 +1,19 @@
+## 2.4.0-rc13 — Preserve sticky groups when changing button dimensions
+
+- Capture the old Freeform cell size and spacing before applying the new dimensions. Reflow snapped groups on their canonical coordinates using the existing sticky adjacency rule.
+- Preserve rows, columns, grid shape and inferred edge/center anchors; save the new intended coordinates rather than the temporarily clamped viewport.
+- Keep separate loose tabs at their intended positions and retain the drawer's existing handle placement and rendering path. Stick Together off retains independent placement.
+- Existing presets, native input, artwork, snapping and drag gesture logic are unchanged. Previously corrupted or ambiguous arrangements may need a saved preset or manual re-snap.
+- Regression geometry and source-contract tests pass in a limited Java 11 harness; full Gradle and live-client acceptance are still required.
+
+## 2.4.0-rc12 — Native interface skin compatibility candidate
+
+- Add Auto, Native skin and Custom colors artwork preference in normal RuneLite appearance settings.
+- Read active modern tab stone replacements through the public client API; use existing icon override support. Apply button artwork in docked, freeform and drawer rendering, including the drawer handle.
+- Preserve custom color choices, configured opacity, geometry, snapping, input, and preset format. No mandatory dependencies or new polling tasks.
+- Partial or malformed skins fall back safely; exact arbitrary pack chrome and live client compatibility are not certified.
+- See `docs/RC12_SKIN_COMPATIBILITY.md` for research and validation limitations.
+
 ## 2.4.0-rc11 — Precision sidebar controls
 
 - Match Character Export RC14's small control fonts consistently, including combo renderers, spinner editors and tab labels.

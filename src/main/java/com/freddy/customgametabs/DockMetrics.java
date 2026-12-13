@@ -21,10 +21,12 @@ final class DockMetrics
 
     static int buttonCellSize(CustomGameTabsConfig config)
     {
-        return Math.max(
-            1,
-            (int) Math.ceil(buttonSizeExact(config))
-        );
+        return buttonCellSize(config.buttonScale());
+    }
+
+    static int buttonCellSize(int scale)
+    {
+        return Math.max(1, (int) Math.ceil(scaleExact(NORMAL_BUTTON_SIZE, scale)));
     }
 
     static int columns(CustomGameTabsConfig config, int count, int canvasWidth, int canvasHeight)
