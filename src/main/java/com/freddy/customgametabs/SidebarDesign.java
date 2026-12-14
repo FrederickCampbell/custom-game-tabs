@@ -2,6 +2,7 @@ package com.freddy.customgametabs;
 
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Container;
 import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.util.Objects;
@@ -24,6 +25,32 @@ final class SidebarDesign
     static final Color ERROR = new Color(225, 133, 133);
     static final int CONTROL_HEIGHT = 28;
     private SidebarDesign() {}
+
+    /** Only inspect this plugin's own controls, on the Swing event thread. */
+    static String focusedControl(Component root)
+    {
+        Component focused = focusedDescendant(root);
+        while (focused != null && focused != root)
+        {
+            if (focused.getName() != null) return focused.getName();
+            focused = focused.getParent();
+        }
+        return null;
+    }
+
+    private static Component focusedDescendant(Component component)
+    {
+        if (component.isFocusOwner()) return component;
+        if (component instanceof Container)
+        {
+            for (Component child : ((Container) component).getComponents())
+            {
+                Component focused = focusedDescendant(child);
+                if (focused != null) return focused;
+            }
+        }
+        return null;
+    }
 
     static JPanel column()
     {

@@ -1,3 +1,17 @@
+## 2.4.0-rc15 — Measured layout parsing optimization
+
+- Cache the last parsed tab-order and drawer-membership strings separately; use a fixed fourteen-tab bitmask and immutable cached ordering, while preserving mutable copies returned to callers and immediate visibility changes.
+- Do not retain oversized settings; clear the caches on shutdown. No new configuration keys or runtime dependencies.
+- Retain RC14 rendering, input, skinning, sticky-group geometry, drawer behavior, presets and compliance corrections unchanged. A hit-region optimization was evaluated and rejected because CPU results were inconclusive.
+- See `docs/RC15_PERFORMANCE_AUDIT.md` for isolated measurements, limitations and local profiling steps. Full RuneLite-linked Gradle and live validation are pending.
+
+## 2.4.0-rc14 — Plugin Hub compliance cleanup
+
+- Preserve sidebar focus by inspecting only the plugin's own component tree.
+- Scroll the sidebar via its scrollbar model, without synthetic wheel events.
+- Extend the production-source compliance scan and add sidebar regression coverage.
+- No changes to native tab operations, rendering, sticky groups, snapping, geometry, or saved layouts.
+
 ## 2.4.0-rc13 — Preserve sticky groups when changing button dimensions
 
 - Capture the old Freeform cell size and spacing before applying the new dimensions. Reflow snapped groups on their canonical coordinates using the existing sticky adjacency rule.

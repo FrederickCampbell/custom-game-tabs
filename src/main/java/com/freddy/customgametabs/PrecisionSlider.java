@@ -209,14 +209,22 @@ final class PrecisionSlider extends JPanel
             e.consume();
             return;
         }
-        // A listener consumes normal wheel routing; explicitly preserve sidebar scrolling.
-        JScrollPane scroll = (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, e.getComponent());
-        if (scroll != null)
+        // Update only the enclosing sidebar scrollbar; never synthesize input.
+        JScrollPane scroll = (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, this);
+        if (scroll != null && scroll.isWheelScrollingEnabled())
         {
-            Point p = SwingUtilities.convertPoint(e.getComponent(), e.getPoint(), scroll);
-            scroll.dispatchEvent(new MouseWheelEvent(scroll, e.getID(), e.getWhen(), e.getModifiersEx(),
-                p.x, p.y, e.getXOnScreen(), e.getYOnScreen(), e.getClickCount(), e.isPopupTrigger(),
-                e.getScrollType(), e.getScrollAmount(), e.getWheelRotation(), e.getPreciseWheelRotation()));
+            JScrollBar bar = scroll.getVerticalScrollBar();
+            if (e.isShiftDown() || bar == null || !bar.isVisible()) bar = scroll.getHorizontalScrollBar();
+            int rotation = e.getWheelRotation();
+            if (bar != null && bar.isVisible() && rotation != 0)
+            {
+                int direction = Integer.signum(rotation);
+                boolean block = e.getScrollType() == MouseWheelEvent.WHEEL_BLOCK_SCROLL;
+                int increment = block ? bar.getBlockIncrement(direction) : bar.getUnitIncrement(direction);
+                long steps = block ? rotation : e.getUnitsToScroll();
+                long next = (long) bar.getValue() + steps * Math.max(1, increment);
+                bar.setValue((int) Math.max(bar.getMinimum(), Math.min((long) bar.getMaximum() - bar.getVisibleAmount(), next)));
+            }
         }
         e.consume();
     }

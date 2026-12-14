@@ -23,6 +23,12 @@ public class PluginHubComplianceTest
         forbid("Client.menuAction", "client\\s*\\.\\s*menuAction\\s*\\(");
         forbid("Thread.sleep", "Thread\\s*\\.\\s*sleep\\s*\\(");
         forbid("java.awt.Robot", "\\bjava\\.awt\\.Robot\\b|\\bnew\\s+Robot\\s*\\(");
+        forbid("KeyboardFocusManager", "\\bKeyboardFocusManager\\b");
+        forbid("synthetic input dispatch", "\\.dispatchEvent\\s*\\(");
+        forbid("packet-enabled script", "\\.setCanSendPackets\\s*\\(");
+        forbid("process environment", "System\\s*\\.\\s*getenv\\s*\\(");
+        forbid("Thread.interrupt", "\\.interrupt\\s*\\(");
+        forbid("runtime or management API", "\\bjava\\.lang\\.(?:Runtime|management)\\b|\\bRuntime\\s*\\.");
         forbid("ProcessBuilder", "\\bProcessBuilder\\b");
         forbid("Runtime.exec", "Runtime\\s*\\.\\s*getRuntime\\s*\\(\\s*\\)\\s*\\.\\s*exec\\s*\\(");
         forbid("reflection", "\\bjava\\.lang\\.reflect\\b|\\.setAccessible\\s*\\(");

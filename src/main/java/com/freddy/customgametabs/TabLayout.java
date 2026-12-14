@@ -4,6 +4,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.Set;
 
 final class TabLayout
@@ -23,18 +24,58 @@ final class TabLayout
         "emotes", "music"
     };
 
+    // Only retain the latest value for each setting, not an ever-growing map of
+    // presets. Immutable entries can safely be shared by the client thread and EDT.
+    private static volatile ParsedTabs cachedOrder;
+    private static volatile ParsedTabs cachedDrawer;
+    private static final int MAX_CACHED_TEXT = 4096;
+
+    private static final class ParsedTabs
+    {
+        final String text;
+        final int mask;
+        final List<Integer> completeOrder;
+
+        ParsedTabs(String text)
+        {
+            this.text = text;
+            final LinkedHashSet<Integer> parsed = parse(text);
+            int bits = 0;
+            for (int tab : parsed) bits |= 1 << tab;
+            mask = bits;
+            for (int tab = 0; tab < LayoutSpec.TABS.length; tab++) parsed.add(tab);
+            completeOrder = List.copyOf(parsed);
+        }
+    }
+
+    private static ParsedTabs parsedTabs(String text, boolean drawer)
+    {
+        ParsedTabs cached = drawer ? cachedDrawer : cachedOrder;
+        if (cached != null && Objects.equals(cached.text, text)) return cached;
+        ParsedTabs parsed = new ParsedTabs(text);
+        // Oversized configuration strings still work, but are not retained.
+        if (text == null || text.length() <= MAX_CACHED_TEXT)
+        {
+            if (drawer) cachedDrawer = parsed;
+            else cachedOrder = parsed;
+        }
+        return parsed;
+    }
+
+    static void clearCache()
+    {
+        cachedOrder = null;
+        cachedDrawer = null;
+    }
+
     private TabLayout()
     {
     }
 
     static List<Integer> fullOrder(CustomGameTabsConfig config)
     {
-        final LinkedHashSet<Integer> order = parse(config.tabOrder());
-        for (int index = 0; index < LayoutSpec.TABS.length; index++)
-        {
-            order.add(index);
-        }
-        return new ArrayList<>(order);
+        // Keep the public-to-package contract: callers may reorder this copy.
+        return new ArrayList<>(parsedTabs(config.tabOrder(), false).completeOrder);
     }
 
     static List<Integer> mainOrder(CustomGameTabsConfig config)
@@ -54,12 +95,13 @@ final class TabLayout
 
     private static List<Integer> orderFor(CustomGameTabsConfig config, TabState requested)
     {
-        final Set<Integer> drawer = parse(config.drawerTabs());
-        final List<Integer> result = new ArrayList<>();
-        for (int tab : fullOrder(config))
+        final int drawer = parsedTabs(config.drawerTabs(), true).mask;
+        final List<Integer> order = parsedTabs(config.tabOrder(), false).completeOrder;
+        final List<Integer> result = new ArrayList<>(order.size());
+        for (int tab : order)
         {
             if (isShown(config, tab)
-                && (requested == null || drawer.contains(tab) == (requested == TabState.DRAWER)))
+                && (requested == null || ((drawer & (1 << tab)) != 0) == (requested == TabState.DRAWER)))
             {
                 result.add(tab);
             }
@@ -80,8 +122,8 @@ final class TabLayout
             return TabState.HIDDEN;
         }
 
-        final Set<Integer> drawer = parse(config.drawerTabs());
-        return drawer.contains(tabIndex)
+        final int drawer = parsedTabs(config.drawerTabs(), true).mask;
+        return (drawer & (1 << tabIndex)) != 0
             ? TabState.DRAWER
             : TabState.MAIN;
     }

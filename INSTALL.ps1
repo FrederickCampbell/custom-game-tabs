@@ -1,8 +1,8 @@
-# Validation-first installer for the 2.4 RC13 Classic Sticky Metrics candidate.
+# Validation-first installer for the 2.4 RC15 performance candidate.
 param([string]$PluginRoot = 'C:\_Hub\Projects\Gaming\OSRS\RuneLite\Plugins', [switch]$ValidateOnly)
 $ErrorActionPreference = 'Stop'
 if (Get-Variable PSNativeCommandUseErrorActionPreference -ErrorAction SilentlyContinue) { $PSNativeCommandUseErrorActionPreference = $false }
-$expected = '2.4.0-rc13'
+$expected = '2.4.0-rc15'
 $stamp = (Get-Date -Format 'yyyyMMdd-HHmmss-fff') + '-' + ([guid]::NewGuid().ToString('N').Substring(0,8))
 $src = $PSScriptRoot
 $stage = Join-Path ([IO.Path]::GetTempPath()) "CGT-validation-$stamp"
@@ -21,7 +21,7 @@ function Verify-Candidate([string]$Directory) {
         if ($metadata -notcontains $entry) { throw "Missing expected metadata: $entry" }
     }
     if ((Get-Content -Raw -LiteralPath (Join-Path $Directory 'settings.gradle')) -notmatch "rootProject\.name\s*=\s*'custom-game-tabs'") { throw 'Unexpected Gradle project identity.' }
-    if ((Get-Content -Raw -LiteralPath (Join-Path $Directory 'build.gradle')) -notmatch "version\s*=\s*'2\.4\.0-rc13'") { throw 'Unexpected Gradle project version.' }
+    if ((Get-Content -Raw -LiteralPath (Join-Path $Directory 'build.gradle')) -notmatch "version\s*=\s*'2\.4\.0-rc15'") { throw 'Unexpected Gradle project version.' }
     $lines = @(Get-Content -LiteralPath (Join-Path $Directory 'SOURCE-SHA256.txt'))
     if ($lines.Count -lt 20) { throw 'Incomplete candidate manifest.' }
     foreach ($line in $lines) {
@@ -94,7 +94,7 @@ try {
     Write-Host "Source: $live"
     if ($archived) { Write-Host "Backup: $backup" }
     Write-Host 'Open Dev Manager > Refresh > Custom Game Tabs > Build / Launch.'
-    Write-Host 'No live acceptance implied. Follow docs/RC7_QOL.md.'
+    Write-Host 'No live acceptance implied. Follow docs/RC15_PERFORMANCE_AUDIT.md.'
     exit 0
 } catch {
     if ($archived -and !$installed -and !(Test-Path -LiteralPath $live)) {

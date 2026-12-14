@@ -388,6 +388,7 @@ public class CustomGameTabsPlugin extends Plugin
             }
             removeAllOverlays();
             iconRenderer.clear();
+            TabLayout.clearCache();
             nativeTabController.shutDown();
             nativeTabPresentation.restoreAll();
         });

@@ -93,7 +93,7 @@ final class TabLayoutsPanel extends PluginPanel
         }
 
         dirty = false;
-        final String focused = focusedControl(this);
+        final String focused = SidebarDesign.focusedControl(this);
         javax.swing.JViewport viewport = (javax.swing.JViewport) SwingUtilities.getAncestorOfClass(javax.swing.JViewport.class, this);
         java.awt.Point scroll = viewport == null ? null : viewport.getViewPosition();
         tabLabels.clear();
@@ -615,25 +615,6 @@ final class TabLayoutsPanel extends PluginPanel
         {
             component.getAccessibleContext().setAccessibleName(description);
         }
-    }
-
-    private static String focusedControl(Component root)
-    {
-        Component focused = java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
-        if (focused == null || !SwingUtilities.isDescendingFrom(focused, root))
-        {
-            return null;
-        }
-        // Editors can be nested several levels inside their named control.
-        while (focused != null && focused != root)
-        {
-            if (focused.getName() != null)
-            {
-                return focused.getName();
-            }
-            focused = focused.getParent();
-        }
-        return null;
     }
 
     private static void restoreFocus(Component component, String name)
