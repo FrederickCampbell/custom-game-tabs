@@ -1,20 +1,25 @@
 # Custom Game Tabs
 
-Arrange your RuneLite game tabs wherever you like, snap them into movable groups, and tuck less-used tabs into a collapsible drawer.
+Make RuneLite's game tabs your own. Move, resize and group buttons, hide unused tabs, or keep them in a collapsible drawer.
+
+<img src="docs/previews/sidebar-illustration.webp" alt="Custom Game Tabs sidebar illustration" width="225" align="right">
 
 ## Getting started
 
-Install **Custom Game Tabs** from the RuneLite Plugin Hub and open its sidebar. Choose **Freeform** to Alt-drag tabs into place, or **Docked** for a regular grid.
+1. Install **Custom Game Tabs** from the Plugin Hub.
+2. Use the **Resizable - Modern** game layout and open the plugin sidebar.
+3. Choose **Freeform** to Alt-drag individual buttons, or **Docked** to arrange them in a grid.
 
-- Enable **Snap Buttons** and **Stick Together** to move connected tabs as a group.
-- Assign tabs to **Main**, **Drawer**, or **Hidden**. Click the drawer handle to expand or collapse it.
-- Customize button size, spacing, colors and opacity. Click a slider value to type an exact number in the development version.
-- Save up to eight layouts. Use **Manage layouts** to import, export or duplicate presets in the development version.
+## Make it yours
 
-<img src="docs/previews/sidebar-illustration.webp" alt="Illustration of the Custom Game Tabs development sidebar" width="225">
+- **Groups:** Enable Snap buttons and Stick Together to connect and move buttons as a group. Lock the layout when you're finished.
+- **Drawer:** Assign tabs to Main, Drawer or Hidden. Click the drawer handle to open or close it.
+- **Appearance:** Adjust size, spacing, colors and opacity. Choose Button artwork under Appearance to follow your interface skin or keep custom colors.
+- **Presets:** Save up to eight layouts. Use Manage layouts to duplicate, import or export them.
+- **Precision:** Click a slider value to type an exact number.
 
-*Development sidebar illustration.*
+<br clear="right">
 
-The GitHub development version may include features not yet available through the Plugin Hub.
+Features shown here may be newer than the currently available Plugin Hub version.
 
-[Report a bug or request a feature](https://github.com/FrederickCampbell/custom-game-tabs/issues) · [BSD 2-Clause License](LICENSE)
+[Report an issue or suggest a feature](https://github.com/FrederickCampbell/custom-game-tabs/issues) · [License](LICENSE)
